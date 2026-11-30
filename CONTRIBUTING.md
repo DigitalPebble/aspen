@@ -27,4 +27,6 @@ Feel free to open an [issue](https://github.com/DigitalPebble/aspen/issues) to a
 - Create a new [issue](https://github.com/DigitalPebble/aspen/issues) on GitHub. Please describe the problem or improvement in the body of the issue.
 - Next, create a pull request in GitHub. Before submitting it, check that `cargo clippy --all-targets -- -Dwarnings` and `cargo test` pass, as they are run by the CI.
 
+Using Aspen on a public repository? You can add it to [ADOPTERS.md](ADOPTERS.md) with a pull request, see the [README](README.md#add-your-project-to-the-adopters-list).
+
 Contributors who have a history of successful participation are invited to join the project as a committer.
