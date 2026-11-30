@@ -308,6 +308,20 @@ Once you have a first report, a few changes can bring the numbers down.
 4. Cache dependencies and build outputs, so jobs spend less time downloading and compiling the same things.
 5. Pick the smallest runner that does the job, and stop long jobs as soon as they fail.
 
+## Adopters
+
+Projects that run Aspen on a public repository are listed in [ADOPTERS.md](ADOPTERS.md).
+
+### Add your project to the adopters list
+
+Once your workflow publishes a badge, open a pull request that adds one line to [ADOPTERS.md](ADOPTERS.md):
+
+```markdown
+- [Project name](https://github.com/OWNER/REPO/blob/badges/badge.json)
+```
+
+Replace `OWNER/REPO` with your repository, keep the list in alphabetical order, and use `badge-billing.json` if you publish the billing badge. The quickest way is to [edit the file on GitHub](https://github.com/DigitalPebble/aspen/edit/main/ADOPTERS.md), which forks the repository and opens the pull request for you. Then pick the `adopter.md` template from the template list on the pull request page, or paste its [checklist](.github/PULL_REQUEST_TEMPLATE/adopter.md) in the description.
+
 ## Methodology
 
 Energy consumption estimates come from [BoaviztAPI](https://github.com/Boavizta/boaviztapi). The carbon intensity is an average for the US in 2025 from [Ember](https://ember-energy.org). The PUE is as reported by [Microsoft](https://datacenters.microsoft.com/sustainability/efficiency/) for its datacentres in America in 2025.
