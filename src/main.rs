@@ -122,10 +122,10 @@ fn main() -> Result<()> {
         .map(model::parse_repository)
         .transpose()?;
 
-    // The badge is gold when the data is billing data (from the billing API, which
-    // needs a key with organization access, or from a file) and silver for the
-    // jobs source, which is less accurate.
-    let mut badge_color = summary::BADGE_COLOR_JOBS;
+    // The data is billing data when it comes from the billing API (which needs a key
+    // with organization access) or from a file. The badge is gold for billing data and
+    // silver for the jobs source, which is less accurate.
+    let mut badge_source = summary::SOURCE_JOBS;
     let mut badge_period = String::new();
 
     let bill = if filter_mode {
@@ -138,7 +138,7 @@ fn main() -> Result<()> {
         println!("Loading billing data from file: {}", input_path);
         let bill = ActionsBill::from_file(Path::new(input_path))?;
         println!("Loaded {} usage items", bill.usage_items.len());
-        badge_color = summary::BADGE_COLOR_BILLING;
+        badge_source = summary::SOURCE_BILLING;
         bill
     } else if matches!(cli.source, Source::Jobs) {
         if cli.year.is_some() || cli.month.is_some() || cli.day.is_some() {
@@ -184,7 +184,7 @@ fn main() -> Result<()> {
             };
             fetch_billing_usage(token, &account, cli.year, cli.month, cli.day)?
         };
-        badge_color = summary::BADGE_COLOR_BILLING;
+        badge_source = summary::SOURCE_BILLING;
         println!("Loaded {} usage items", bill.usage_items.len());
         bill
     };
@@ -225,7 +225,10 @@ fn main() -> Result<()> {
             if let Some(parent) = Path::new(path).parent() {
                 fs::create_dir_all(parent)?;
             }
-            fs::write(path, summary::badge_json(&bill, &badge_period, badge_color))?;
+            fs::write(
+                path,
+                summary::badge_json(&bill, &badge_period, badge_source),
+            )?;
             println!("Badge saved to: {}", path);
         }
     }

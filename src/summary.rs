@@ -207,10 +207,27 @@ pub const BADGE_COLOR_JOBS: &str = "c0c0c0"; // silver
 /// Colour of the badge when the data comes from the billing API (key needed): more accurate.
 pub const BADGE_COLOR_BILLING: &str = "ffd700"; // gold
 
+/// Where the usage data came from, which decides the colour of the badge.
+pub const SOURCE_JOBS: &str = "jobs";
+pub const SOURCE_BILLING: &str = "billing";
+
 /// Badge in the [shields.io endpoint](https://shields.io/badges/endpoint-badge) format.
-/// `period` (e.g. "30d") is added to the label when not empty.
-pub fn badge_json(bill: &ActionsBill, period: &str, color: &str) -> String {
-    let grams = totals(bill).co2eq_g;
+/// `period` (e.g. "30d") is added to the label when not empty. `source` is
+/// [`SOURCE_JOBS`] or [`SOURCE_BILLING`].
+///
+/// shields.io ignores keys it does not know, so the badge also carries the raw totals
+/// and the Aspen version that produced them. Users can build their own badges from
+/// these (water, energy) with the shields.io dynamic JSON badge, and the history of the
+/// file shows how the footprint of a project changes over time.
+pub fn badge_json(bill: &ActionsBill, period: &str, source: &str) -> String {
+    let t = totals(bill);
+    let grams = t.co2eq_g;
+    let color = if source == SOURCE_BILLING {
+        BADGE_COLOR_BILLING
+    } else {
+        BADGE_COLOR_JOBS
+    };
+    let round = |x: f64| (x * 1000.0).round() / 1000.0;
     let message = if grams >= 1000.0 {
         format!("{:.2} kgCO2e", grams / 1000.0)
     } else {
@@ -226,6 +243,14 @@ pub fn badge_json(bill: &ActionsBill, period: &str, color: &str) -> String {
         "label": label,
         "message": message,
         "color": color,
+        "aspen_version": env!("CARGO_PKG_VERSION"),
+        "source": source,
+        "period": period,
+        "co2eq_g": round(t.co2eq_g),
+        "energy_wh": round(t.energy_wh),
+        "minutes": round(t.minutes),
+        "water_cooling_l": round(t.water_cooling_l),
+        "water_electricity_l": round(t.water_electricity_l),
     })
     .to_string()
 }
