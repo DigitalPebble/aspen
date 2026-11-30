@@ -102,8 +102,12 @@ steps:
 The action writes a [shields.io endpoint](https://shields.io/badges/endpoint-badge) file with the estimated emissions over the analysed period:
 
 ```json
-{"schemaVersion":1,"label":"CI CO2eq (30d)","message":"1.20 kgCO2e","color":"c0c0c0"}
+{"schemaVersion":1,"label":"CI CO2eq (30d)","message":"1.20 kgCO2e","color":"c0c0c0",
+ "aspen_version":"1.4.1","source":"jobs","period":"30d","co2eq_g":1203.512,"energy_wh":3021.4,
+ "minutes":8120.0,"water_cooling_l":1.873,"water_electricity_l":6.012}
 ```
+
+shields.io reads the first four keys and ignores the others. These hold the totals behind the badge and the version of Aspen that produced them.
 
 The colour shows how the data was obtained: **silver** for the `jobs` source (inferred) and **gold** for the `billing` source (as billed).
 
@@ -129,6 +133,14 @@ Then add this to your README, replacing `OWNER/REPO` with your repository (and `
 ```markdown
 [![CI CO2eq](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/OWNER/REPO/badges/badge.json)](https://github.com/DigitalPebble/aspen)
 ```
+
+To show another figure, use the shields.io [dynamic JSON badge](https://shields.io/badges/dynamic-json-badge) with a query on one of the totals. For example, the water used to cool the data centres:
+
+```markdown
+[![CI water](https://img.shields.io/badge/dynamic/json?url=https://raw.githubusercontent.com/OWNER/REPO/badges/badge.json&query=$.water_cooling_l&label=CI%20water%20cooling&suffix=%20L&color=blue)](https://github.com/DigitalPebble/aspen)
+```
+
+Each run that changes the totals adds a commit to the badge branch, so its history gives the footprint of the project over time. A new `aspen_version` can come with a change of methodology, so compare figures across versions with care.
 
 The figures cover a rolling period, so a weekly schedule is usually enough. The badge only works for public repositories, as shields.io cannot read the badge branch of a private one. Keep this workflow restricted like any other with write access.
 

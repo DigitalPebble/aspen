@@ -83,6 +83,8 @@ fn badge_is_written_when_requested() {
     assert_eq!(v["schemaVersion"], 1);
     assert_eq!(v["message"], "0.0 gCO2e");
     assert_eq!(v["color"], "ffd700"); // data read from a file is billing data: gold
+    assert_eq!(v["source"], "billing");
+    assert_eq!(v["aspen_version"], env!("CARGO_PKG_VERSION"));
     std::fs::remove_dir_all(&dir).ok();
 }
 
