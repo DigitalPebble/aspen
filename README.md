@@ -137,8 +137,16 @@ Then add this to your README, replacing `OWNER/REPO` with your repository (and `
 To show another figure, use the shields.io [dynamic JSON badge](https://shields.io/badges/dynamic-json-badge) with a query on one of the totals. For example, the water used to cool the data centres:
 
 ```markdown
-[![CI water](https://img.shields.io/badge/dynamic/json?url=https://raw.githubusercontent.com/OWNER/REPO/badges/badge.json&query=$.water_cooling_l&label=CI%20water%20cooling&suffix=%20L&color=blue)](https://github.com/DigitalPebble/aspen)
+[![CI water](https://img.shields.io/badge/dynamic/json?url=https://raw.githubusercontent.com/OWNER/REPO/badges/badge.json&query=$.water_cooling_l&label=CI%20%F0%9F%92%A7&suffix=%20L&color=blue)](https://github.com/DigitalPebble/aspen)
 ```
+
+Or the energy used, in watt-hours:
+
+```markdown
+[![CI energy](https://img.shields.io/badge/dynamic/json?url=https://raw.githubusercontent.com/OWNER/REPO/badges/badge.json&query=$.energy_wh&label=CI%20%E2%9A%A1&suffix=%20Wh&color=yellow)](https://github.com/DigitalPebble/aspen)
+```
+
+The labels use an emoji, URL-encoded: `%F0%9F%92%A7` is 💧 and `%E2%9A%A1` is ⚡. They are drawn with the font of the viewer's system, so they can look different from one device to another.
 
 Each run that changes the totals adds a commit to the badge branch, so its history gives the footprint of the project over time. A new `aspen_version` can come with a change of methodology, so compare figures across versions with care.
 
