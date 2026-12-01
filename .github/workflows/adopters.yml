@@ -1,0 +1,25 @@
+name: Adopters totals
+
+on:
+  schedule:
+    - cron: '0 8 * * 1'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [ADOPTERS.md]
+
+permissions:
+  contents: write # to publish adopters.json on the `badges` branch
+
+jobs:
+  totals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Sum the adopter badges
+        run: scripts/adopters-totals.sh ADOPTERS.md adopters.json
+      - name: Publish adopters.json
+        env:
+          BADGE_PATH: adopters.json
+          GITHUB_TOKEN: ${{ github.token }}
+        run: scripts/publish-badge.sh
