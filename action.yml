@@ -48,7 +48,8 @@ inputs:
   version:
     description: >-
       Aspen release tag to download (e.g. v0.3.0, or "latest"). By default the release
-      matching the action ref is used. Required when pinning to a branch or a commit SHA.
+      matching the action ref is used. When pinning to a branch or a commit SHA, the version
+      in the action's own Cargo.toml is used.
     required: false
     default: ''
 

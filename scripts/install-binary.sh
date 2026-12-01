@@ -12,8 +12,18 @@ if [ -z "$VERSION" ] && [[ "${ACTION_REF:-}" =~ ^v?[0-9]+(\.[0-9]+\.[0-9]+)?$ ]]
   VERSION="$ACTION_REF"
 fi
 
+# Pinned to a SHA or a branch => the release matching the checked-out action
+# code, i.e. the version in its Cargo.toml.
 if [ -z "$VERSION" ]; then
-  echo "::error::Cannot derive a release from the ref '${ACTION_REF:-local}': pass version: vX.Y.Z when pinning to a SHA or branch"
+  CARGO_TOML="${ACTION_PATH:-$(dirname "$0")/..}/Cargo.toml"
+  if [ -f "$CARGO_TOML" ]; then
+    CRATE_VERSION=$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' "$CARGO_TOML" | head -n 1)
+    [ -n "$CRATE_VERSION" ] && VERSION="v$CRATE_VERSION"
+  fi
+fi
+
+if [ -z "$VERSION" ]; then
+  echo "::error::Cannot derive a release from the ref '${ACTION_REF:-local}': pass version: vX.Y.Z"
   exit 1
 fi
 
@@ -69,10 +79,11 @@ fi
 echo "Checksum OK ($ACTUAL)"
 
 # The checksum only catches corruption. The attestation proves the archive was
-# built by this repository's release workflow.
+# built by this repository's release workflow (and not by any other workflow).
 command -v gh >/dev/null \
   || { echo "::error::The GitHub CLI (gh) is required to verify the build attestation"; exit 1; }
-gh attestation verify "$DEST/$ASSET" --repo "$REPO" >/dev/null \
+gh attestation verify "$DEST/$ASSET" --repo "$REPO" \
+    --signer-workflow "$REPO/.github/workflows/release.yml" >/dev/null \
   || { echo "::error::Attestation verification failed for $ASSET"; exit 1; }
 echo "Attestation OK"
 

@@ -58,7 +58,9 @@ jobs:
   build-binaries:
     needs: create-release
     permissions:
-      contents: write
+      contents: write # upload to the draft release
+      id-token: write
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
@@ -77,27 +79,25 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
-      # Uploads aspen-<tag>-<target>.tar.gz (.zip on Windows) and a .sha256 file
+      # Builds aspen-<tag>-<target>.tar.gz (.zip on Windows) and a .sha256 file
+      # without uploading them, so the archive can be attested first.
       - uses: taiki-e/upload-rust-binary-action@v1
+        id: build
         with:
           bin: aspen
           target: ${{ matrix.target }}
           archive: $bin-$tag-$target
           checksum: sha256
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-  attest:
-    needs: build-binaries
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write # draft releases are only visible with write access
-      id-token: write
-      attestations: write
-    steps:
-      - name: Download the release archives
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern 'aspen-*' --dir dist
+          dry-run: true
+          dry-run-intended: true
+      # Attest the exact file that gets uploaded, in the job that built it.
       - uses: actions/attest-build-provenance@v4
         with:
-          subject-path: dist/aspen-*
+          subject-path: ${{ steps.build.outputs.tar || steps.build.outputs.zip }}
+      - name: Upload the archive and checksum to the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE: ${{ steps.build.outputs.tar || steps.build.outputs.zip }}
+          CHECKSUM: ${{ steps.build.outputs.sha256 }}
+        run: gh release upload "$GITHUB_REF_NAME" "$ARCHIVE" "$CHECKSUM" --clobber
