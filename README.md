@@ -41,14 +41,12 @@ Data centres use a growing share of the world's electricity, and a large part of
 
 ## 1. GitHub Action with the `jobs` source
 
-Pin the action to a [release](https://github.com/DigitalPebble/aspen/releases) tag. The prebuilt binary is downloaded and its SHA-256 checksum verified, so there is no Rust toolchain and no build step. The archive's build attestation is also checked with `gh attestation verify` (releases from 1.4.1 on).
+Pin the action to a [release](https://github.com/DigitalPebble/aspen/releases) tag. The prebuilt binary is downloaded and its SHA-256 checksum verified, so there is no Rust toolchain and no build step. The archive's build attestation is also checked with `gh attestation verify`, and only attestations produced by this repository's `release.yml` workflow are accepted (releases from 1.4.1 on).
 
-To pin to a commit SHA, also set `version` to the matching tag, otherwise the action fails:
+When pinned to a commit SHA, the action downloads the release matching the version in its own `Cargo.toml`, so no extra input is needed:
 
 ```yaml
   - uses: DigitalPebble/aspen@<sha> # v1.4.1
-    with:
-      version: v1.4.1
 ```
 
 ```yaml
@@ -74,7 +72,7 @@ Aspen lists at most 5,000 runs per report. If the period holds more (or GitHub c
 | `badge_path` | `badge.json` | Where the badge JSON is written (empty to skip) |
 | `publish_badge` | `false` | Commit the badge file to `badge_branch` of this repository (needs `contents: write`) |
 | `badge_branch` | `badges` | Branch the badge is published to. Created if missing |
-| `version` | the action's tag | Release to download, e.g. `v1.4.1`, `v1` (newest 1.x.y) or `latest`. Required when pinning to a SHA |
+| `version` | the action's tag | Release to download, e.g. `v1.4.1`, `v1` (newest 1.x.y) or `latest`. When pinned to a SHA, the version in the action's `Cargo.toml` |
 
 | Output | Description |
 |--------|-------------|
