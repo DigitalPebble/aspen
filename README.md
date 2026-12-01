@@ -30,7 +30,7 @@ Data centres use a growing share of the world's electricity, and a large part of
 | Self-hosted and larger runners | reported, but no estimate | as billed |
 | Storage | not included | included |
 | Per-workflow breakdown | yes, grouped by workflow file | no, the billing API does not expose workflows |
-| Period | last `days` days, at most 5,000 runs | last `days` days, or any year, month or day via `--year`, `--month`, `--day` (CLI only) |
+| Period | last `days` days (a rolling window ending now) | last `days` days, or any year, month or day via `--year`, `--month`, `--day` (CLI only) |
 | Coverage | the repository the token belongs to | the whole organisation |
 | Token | built-in `GITHUB_TOKEN` | organisation `Administration` (read) |
 | API requests | one per workflow run, plus one per 100 runs listed | one per calendar month in the period |
@@ -61,7 +61,9 @@ steps:
 
 The action analyses the jobs of this repository's workflow runs with the built-in `GITHUB_TOKEN`. The token can only see this repository, and the data it reads is already visible to anyone who can see its Actions runs, so the risk is low.
 
-The built-in token is limited by GitHub to 1,000 API requests per hour (15,000 on GitHub Enterprise Cloud), and the `jobs` source needs about one request per workflow run. Above roughly 950 runs in the period, Aspen hits the limit, prints an error and exits with a non-zero code, without writing the report or the summary. Pass a personal access token (5,000 requests per hour) as `github_token`, lower `days`, or switch to the `billing` source, which needs far fewer requests.
+The built-in token is limited by GitHub to 1,000 API requests per hour (15,000 on GitHub Enterprise Cloud), and the `jobs` source needs about one request per workflow run. Before fetching any job, Aspen reads the remaining quota and, if it is lower than the number of runs in the period, prints an error and exits with a non-zero code, without writing the report or the summary. If the quota runs out during the fetch anyway (runs with more than 100 jobs need extra requests, and other workflows may share the token), it fails the same way. Pass a personal access token (5,000 requests per hour) as `github_token`, lower `days`, or switch to the `billing` source, which needs far fewer requests.
+
+Aspen lists at most 5,000 runs per report. If the period holds more (or GitHub cannot return all the runs of a time slice), it exits with an error and suggests reducing `days`, rather than reporting partial data.
 
 | Input | Default | Description |
 |-------|---------|-------------|
