@@ -649,12 +649,16 @@ fn check_quota(client: &reqwest::blocking::Client, token: &str, runs: usize) -> 
         return Ok(());
     };
     let core = limit.resources.core;
-    if core.remaining >= runs {
-        return Ok(());
-    }
     let reset = chrono::DateTime::from_timestamp(core.reset, 0)
         .map(|t| t.format("%H:%M UTC").to_string())
         .unwrap_or_else(|| "later".to_string());
+    eprintln!(
+        "GitHub API quota: {} requests remaining (resets at {}), about {} needed to fetch the jobs",
+        core.remaining, reset, runs
+    );
+    if core.remaining >= runs {
+        return Ok(());
+    }
     bail!(
         "Fetching the jobs of {} workflow runs needs about one API request per run, but only {} remain \
          until the quota resets at {}. No report generated. Use a personal access token \
