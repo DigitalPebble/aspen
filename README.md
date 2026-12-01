@@ -345,6 +345,10 @@ Once you have a first report, a few changes can bring the numbers down.
 
 Projects that run Aspen on a public repository are listed in [ADOPTERS.md](ADOPTERS.md).
 
+[![Aspen adopters](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/DigitalPebble/aspen/badges/adopters.json)](ADOPTERS.md)
+
+The badge shows the number of listed projects and their combined emissions over 30 days. Each badge is scaled to a daily rate from its `period` and multiplied by 30. Badges without `co2eq_g` (older Aspen versions) are counted as adopters but add nothing to the emissions. The workflow [adopters.yml](.github/workflows/adopters.yml) refreshes it weekly and whenever the list changes.
+
 ### Add your project to the adopters list
 
 Once your workflow publishes a badge, open a pull request that adds one line to [ADOPTERS.md](ADOPTERS.md):
