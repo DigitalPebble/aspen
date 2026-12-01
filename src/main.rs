@@ -614,7 +614,14 @@ fn list_runs(
     );
     let mid = start + (end - start) / 2;
     list_runs(client, token, base, start, mid, runs)?;
-    list_runs(client, token, base, mid + chrono::Duration::seconds(1), end, runs)
+    list_runs(
+        client,
+        token,
+        base,
+        mid + chrono::Duration::seconds(1),
+        end,
+        runs,
+    )
 }
 
 /// Fails before fetching any job when the remaining API quota cannot cover one request per run.
