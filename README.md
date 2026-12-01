@@ -194,11 +194,11 @@ The CLI is for administrators who want data for the **entire organisation**, and
 
 ### Install
 
-Binaries exist for Linux (x86_64, aarch64), macOS (aarch64) and Windows (x86_64). Download the archive for your platform from the [latest release](https://github.com/DigitalPebble/aspen/releases/latest). Assets are named `aspen-<tag>-<target>.tar.gz` (`.zip` on Windows), each with a `.sha256` checksum file. On Linux x86_64:
+Binaries exist for Linux (x86_64, aarch64), macOS (aarch64) and Windows (x86_64). Download the archive for your platform from the [latest release](https://github.com/DigitalPebble/aspen/releases/latest). Assets are named `aspen-<tag>-<target>.tar.gz` (`.zip` on Windows), each with a checksum file named `aspen-<tag>-<target>.sha256`. On Linux x86_64:
 
 ```bash
-curl -LO https://github.com/DigitalPebble/aspen/releases/latest/download/aspen-v1.0.0-x86_64-unknown-linux-gnu.tar.gz
-tar xzf aspen-v1.0.0-x86_64-unknown-linux-gnu.tar.gz
+curl -LO https://github.com/DigitalPebble/aspen/releases/latest/download/aspen-v1.4.1-x86_64-unknown-linux-gnu.tar.gz
+tar xzf aspen-v1.4.1-x86_64-unknown-linux-gnu.tar.gz
 ```
 
 Put the `aspen` binary somewhere on your `PATH`. To build from source instead, install a [Rust toolchain](https://rustup.rs/) and run:

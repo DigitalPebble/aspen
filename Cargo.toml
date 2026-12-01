@@ -4,7 +4,7 @@ version = "1.4.1"
 edition = "2021"
 description = "Aspen - GitHub Actions Carbon Estimator"
 repository = "https://github.com/DigitalPebble/aspen"
-homepage = "https://github.com/DigitalPebble/aspen"
+homepage = "https://aspen.digitalpebble.com/"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
