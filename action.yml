@@ -47,8 +47,8 @@ inputs:
     default: 'badges'
   version:
     description: >-
-      Aspen release tag to download (e.g. v0.3.0, or "latest"). By default the release
-      matching the action ref is used. When pinning to a branch or a commit SHA, the version
+      Aspen release to download: a tag (e.g. v1.4.1), a major version (e.g. v1, the newest
+      1.x.y) or "latest". By default the release matching the action ref is used. When pinning to a branch or a commit SHA, the version
       in the action's own Cargo.toml is used.
     required: false
     default: ''
