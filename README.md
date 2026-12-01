@@ -4,6 +4,8 @@
 
 [![CI CO2eq](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/DigitalPebble/aspen/badges/badge.json)](https://github.com/DigitalPebble/aspen)
 [![CI CO2eq billing](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/DigitalPebble/aspen/badges/badge-billing.json)](https://github.com/DigitalPebble/aspen)
+[![CI water](https://img.shields.io/badge/dynamic/json?url=https://raw.githubusercontent.com/DigitalPebble/aspen/badges/badge.json&query=$.water_cooling_l&label=CI%20%F0%9F%92%A7&suffix=%20L&color=blue)](https://github.com/DigitalPebble/aspen)
+[![CI energy](https://img.shields.io/badge/dynamic/json?url=https://raw.githubusercontent.com/DigitalPebble/aspen/badges/badge.json&query=$.energy_wh&label=CI%20%E2%9A%A1&suffix=%20Wh&color=yellow)](https://github.com/DigitalPebble/aspen)
 
 Aspen estimates the energy use, carbon emissions and water consumption of GitHub Actions for a repository, an organisation or a personal account. It reads either the jobs of your workflow runs or the GitHub billing report, applies a carbon estimation model (see [Methodology](#methodology)) and writes a JSON report, a markdown summary and an optional badge.
 
@@ -41,12 +43,12 @@ Data centres use a growing share of the world's electricity, and a large part of
 
 ## 1. GitHub Action with the `jobs` source
 
-Pin the action to a [release](https://github.com/DigitalPebble/aspen/releases) tag. The prebuilt binary is downloaded and its SHA-256 checksum verified, so there is no Rust toolchain and no build step. The archive's build attestation is also checked with `gh attestation verify`, and only attestations produced by this repository's `release.yml` workflow are accepted (releases from 1.4.1 on).
+Pin the action to a [release](https://github.com/DigitalPebble/aspen/releases) tag. The prebuilt binary is downloaded and its SHA-256 checksum verified, so there is no Rust toolchain and no build step. The archive's build attestation is also checked with `gh attestation verify`, and only attestations produced by this repository's `release.yml` workflow are accepted.
 
 When pinned to a commit SHA, the action downloads the release matching the version in its own `Cargo.toml`, so no extra input is needed:
 
 ```yaml
-  - uses: DigitalPebble/aspen@<sha> # v1.4.1
+  - uses: DigitalPebble/aspen@<sha>
 ```
 
 ```yaml
@@ -72,7 +74,7 @@ Aspen lists at most 5,000 runs per report. If the period holds more (or GitHub c
 | `badge_path` | `badge.json` | Where the badge JSON is written (empty to skip) |
 | `publish_badge` | `false` | Commit the badge file to `badge_branch` of this repository (needs `contents: write`) |
 | `badge_branch` | `badges` | Branch the badge is published to. Created if missing |
-| `version` | the action's tag | Release to download, e.g. `v1.4.1`, `v1` (newest 1.x.y) or `latest`. When pinned to a SHA, the version in the action's `Cargo.toml` |
+| `version` | the action's tag | Release to download, e.g. `v1.5.0`, `v1` (newest 1.x.y) or `latest`. When pinned to a SHA, the version in the action's `Cargo.toml` |
 
 | Output | Description |
 |--------|-------------|
@@ -102,9 +104,20 @@ steps:
 The action writes a [shields.io endpoint](https://shields.io/badges/endpoint-badge) file with the estimated emissions over the analysed period:
 
 ```json
-{"schemaVersion":1,"label":"CI CO2eq (30d)","message":"1.20 kgCO2e","color":"c0c0c0",
- "aspen_version":"1.4.1","source":"jobs","period":"30d","co2eq_g":1203.512,"energy_wh":3021.4,
- "minutes":8120.0,"water_cooling_l":1.873,"water_electricity_l":6.012}
+{
+  "aspen_version": "1.5.0",
+  "co2eq_g": 25.295,
+  "color": "c0c0c0",
+  "energy_wh": 65.685,
+  "label": "CI CO2eq (30d)",
+  "message": "25.3 gCO2e",
+  "minutes": 303,
+  "period": "30d",
+  "schemaVersion": 1,
+  "source": "jobs",
+  "water_cooling_l": 0.022,
+  "water_electricity_l": 0.235
+}
 ```
 
 shields.io reads the first four keys and ignores the others. These hold the totals behind the badge and the version of Aspen that produced them.
@@ -197,8 +210,8 @@ The CLI is for administrators who want data for the **entire organisation**, and
 Binaries exist for Linux (x86_64, aarch64), macOS (aarch64) and Windows (x86_64). Download the archive for your platform from the [latest release](https://github.com/DigitalPebble/aspen/releases/latest). Assets are named `aspen-<tag>-<target>.tar.gz` (`.zip` on Windows), each with a checksum file named `aspen-<tag>-<target>.sha256`. On Linux x86_64:
 
 ```bash
-curl -LO https://github.com/DigitalPebble/aspen/releases/latest/download/aspen-v1.4.1-x86_64-unknown-linux-gnu.tar.gz
-tar xzf aspen-v1.4.1-x86_64-unknown-linux-gnu.tar.gz
+curl -LO https://github.com/DigitalPebble/aspen/releases/latest/download/aspen-v1.5.0-x86_64-unknown-linux-gnu.tar.gz
+tar xzf aspen-v1.5.0-x86_64-unknown-linux-gnu.tar.gz
 ```
 
 Put the `aspen` binary somewhere on your `PATH`. To build from source instead, install a [Rust toolchain](https://rustup.rs/) and run:
