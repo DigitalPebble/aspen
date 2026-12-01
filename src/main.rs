@@ -366,7 +366,54 @@ impl std::error::Error for RateLimited {}
 /// Number of threads fetching the jobs of workflow runs concurrently.
 const JOB_WORKERS: usize = 8;
 
+/// Maximum number of attempts for one GitHub API request.
+const MAX_ATTEMPTS: u32 = 5;
+
+/// A failure worth retrying: a network error or a 5xx response.
+#[derive(Debug)]
+struct Transient(String);
+
+impl std::fmt::Display for Transient {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Transient {}
+
+/// GETs a GitHub API URL, retrying network errors and 5xx responses with
+/// exponential backoff (1s, 2s, 4s, 8s). Rate limits and other errors fail at once.
 fn get_json(client: &reqwest::blocking::Client, token: &str, url: &str) -> Result<String> {
+    get_json_with_backoff(client, token, url, std::time::Duration::from_secs(1))
+}
+
+fn get_json_with_backoff(
+    client: &reqwest::blocking::Client,
+    token: &str,
+    url: &str,
+    base_delay: std::time::Duration,
+) -> Result<String> {
+    let mut attempt = 1;
+    loop {
+        match get_json_once(client, token, url) {
+            Err(e) if attempt < MAX_ATTEMPTS && e.downcast_ref::<Transient>().is_some() => {
+                let delay = base_delay * (1 << (attempt - 1));
+                eprintln!(
+                    "Attempt {}/{} failed ({}), retrying in {:.1}s",
+                    attempt,
+                    MAX_ATTEMPTS,
+                    e,
+                    delay.as_secs_f32()
+                );
+                std::thread::sleep(delay);
+                attempt += 1;
+            }
+            result => return result,
+        }
+    }
+}
+
+fn get_json_once(client: &reqwest::blocking::Client, token: &str, url: &str) -> Result<String> {
     let response = client
         .get(url)
         .header("Authorization", format!("Bearer {}", token))
@@ -374,7 +421,7 @@ fn get_json(client: &reqwest::blocking::Client, token: &str, url: &str) -> Resul
         .header("X-GitHub-Api-Version", "2022-11-28")
         .header("User-Agent", "Aspen")
         .send()
-        .with_context(|| format!("Failed to send request to {}", url))?;
+        .map_err(|e| Transient(format!("Failed to send request to {}: {}", url, e)))?;
     let status = response.status();
     let rate_limited = status.as_u16() == 429
         || (status.as_u16() == 403
@@ -388,12 +435,16 @@ fn get_json(client: &reqwest::blocking::Client, token: &str, url: &str) -> Resul
         return Err(RateLimited.into());
     }
     if !status.is_success() {
-        bail!(
+        let message = format!(
             "GitHub API request {} failed: {} - {}",
             url,
             status.as_u16(),
             body
         );
+        if status.is_server_error() {
+            return Err(Transient(message).into());
+        }
+        bail!(message);
     }
     Ok(body)
 }
@@ -537,4 +588,70 @@ fn collect_jobs_usage(token: &str, owner: &str, repo: &str, days: u32) -> Result
         bill.usage_items.extend(items);
     }
     Ok(bill)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{BufRead, BufReader};
+    use std::net::TcpListener;
+    use std::time::Duration;
+
+    /// Serves one canned HTTP response per connection, in order, and returns the base URL.
+    /// The server thread ends once every response has been sent.
+    fn serve(responses: Vec<&'static str>) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for response in responses {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                // Read the request headers up to the blank line.
+                loop {
+                    line.clear();
+                    reader.read_line(&mut line).unwrap();
+                    if line.trim().is_empty() {
+                        break;
+                    }
+                }
+                stream.write_all(response.as_bytes()).unwrap();
+            }
+        });
+        url
+    }
+
+    const BAD_GATEWAY: &str =
+        "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+    const NOT_FOUND: &str =
+        "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+    const OK: &str = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+
+    fn get(url: &str) -> Result<String> {
+        let client = reqwest::blocking::Client::new();
+        get_json_with_backoff(&client, "token", url, Duration::from_millis(1))
+    }
+
+    #[test]
+    fn retries_server_errors_then_succeeds() {
+        let url = serve(vec![BAD_GATEWAY, BAD_GATEWAY, OK]);
+        assert_eq!(get(&url).unwrap(), "{}");
+    }
+
+    #[test]
+    fn gives_up_after_max_attempts() {
+        let url = serve(vec![BAD_GATEWAY; MAX_ATTEMPTS as usize]);
+        let err = get(&url).unwrap_err();
+        assert!(err.to_string().contains("502"), "{}", err);
+    }
+
+    #[test]
+    fn does_not_retry_client_errors() {
+        // A second response is never served: a retry would hit a closed listener and
+        // fail with a send error instead of the 404.
+        let url = serve(vec![NOT_FOUND]);
+        let err = get(&url).unwrap_err();
+        assert!(err.to_string().contains("404"), "{}", err);
+        assert!(err.downcast_ref::<Transient>().is_none());
+    }
 }
