@@ -353,7 +353,21 @@ fn fetch_billing_usage(
     ActionsBill::from_json(&body)
 }
 
-const MAX_RUN_PAGES: u32 = 50;
+/// GitHub returns at most this many results for a filtered runs query, whatever the pagination.
+const RUNS_QUERY_CAP: usize = 1000;
+const RUN_PAGE_SIZE: usize = 100;
+/// Most runs Aspen will list for one report. Beyond this the `jobs` source would need far more
+/// API requests than even a personal access token allows in an hour.
+const MAX_RUNS: usize = 5000;
+
+/// Error for a period whose runs cannot all be listed.
+fn too_many_runs(detail: String) -> anyhow::Error {
+    anyhow::anyhow!(
+        "{}. No report generated, as the results would be incomplete. Reduce `days` (--days) \
+         to cover fewer workflow runs.",
+        detail
+    )
+}
 
 /// The GitHub API rate limit was reached.
 #[derive(Debug)]
@@ -513,38 +527,157 @@ fn fetch_jobs_usage(token: &str, owner: &str, repo: &str, days: u32) -> Result<A
     })
 }
 
-fn collect_jobs_usage(token: &str, owner: &str, repo: &str, days: u32) -> Result<ActionsBill> {
+/// Lists the completed runs created between `start` and `end` (both inclusive, to the second).
+/// GitHub caps a filtered query at 1000 results, so a window holding more is halved and
+/// each half is listed on its own.
+fn list_runs(
+    client: &reqwest::blocking::Client,
+    token: &str,
+    base: &str,
+    start: chrono::DateTime<chrono::Utc>,
+    end: chrono::DateTime<chrono::Utc>,
+    runs: &mut Vec<Run>,
+) -> Result<()> {
     #[derive(serde::Deserialize)]
     struct Runs {
+        #[serde(default)]
+        total_count: usize,
         #[serde(default)]
         workflow_runs: Vec<Run>,
     }
 
-    let client = reqwest::blocking::Client::new();
-    let since = (chrono::Utc::now() - chrono::Duration::days(days as i64)).format("%Y-%m-%d");
-    let base = format!("https://api.github.com/repos/{}/{}/actions", owner, repo);
+    const FORMAT: &str = "%Y-%m-%dT%H:%M:%SZ";
+    let start = chrono::DateTime::from_timestamp(start.timestamp(), 0).unwrap_or(start);
+    let end = chrono::DateTime::from_timestamp(end.timestamp(), 0).unwrap_or(end);
+    let splittable = end > start;
 
-    // List the runs first, page by page.
-    let mut runs: Vec<Run> = Vec::new();
-    for page in 1..=MAX_RUN_PAGES {
+    let mut window: Vec<Run> = Vec::new();
+    let mut capped = false;
+    for page in 1..=(RUNS_QUERY_CAP / RUN_PAGE_SIZE) as u32 {
         let url = format!(
-            "{}/runs?status=completed&created=>={}&per_page=100&page={}",
-            base, since, page
+            "{}/runs?status=completed&created={}..{}&per_page={}&page={}",
+            base,
+            start.format(FORMAT),
+            end.format(FORMAT),
+            RUN_PAGE_SIZE,
+            page
         );
-        let listed: Runs = serde_json::from_str(&get_json(&client, token, &url)?)?;
-        let count = listed.workflow_runs.len();
-        runs.extend(listed.workflow_runs);
-        eprintln!("Listed {} workflow runs (page {})", runs.len(), page);
-        if count < 100 {
+        let listed: Runs = serde_json::from_str(&get_json(client, token, &url)?)?;
+        if page == 1 && listed.total_count > MAX_RUNS {
+            return Err(too_many_runs(format!(
+                "At least {} workflow runs between {} and {}, more than the {} Aspen can list",
+                listed.total_count,
+                start.format(FORMAT),
+                end.format(FORMAT),
+                MAX_RUNS
+            )));
+        }
+        if page == 1 && listed.total_count > RUNS_QUERY_CAP {
+            capped = true;
             break;
         }
-        if page == MAX_RUN_PAGES {
-            eprintln!(
-                "Warning: stopped after {} pages of workflow runs; reduce --days for complete data",
-                MAX_RUN_PAGES
-            );
+        let count = listed.workflow_runs.len();
+        window.extend(listed.workflow_runs);
+        eprintln!(
+            "Listed {} workflow runs (page {})",
+            runs.len() + window.len(),
+            page
+        );
+        if count < RUN_PAGE_SIZE {
+            break;
         }
     }
+    capped |= window.len() >= RUNS_QUERY_CAP;
+
+    if !capped {
+        runs.extend(window);
+        if runs.len() > MAX_RUNS {
+            return Err(too_many_runs(format!(
+                "More than {} workflow runs in the period, more than Aspen can list",
+                MAX_RUNS
+            )));
+        }
+        return Ok(());
+    }
+    if !splittable {
+        return Err(too_many_runs(format!(
+            "More than {} workflow runs were created at {}, the most GitHub returns for one query",
+            RUNS_QUERY_CAP,
+            start.format(FORMAT)
+        )));
+    }
+    eprintln!(
+        "More than {} workflow runs between {} and {}, splitting the period",
+        RUNS_QUERY_CAP,
+        start.format(FORMAT),
+        end.format(FORMAT)
+    );
+    let mid = start + (end - start) / 2;
+    list_runs(client, token, base, start, mid, runs)?;
+    list_runs(
+        client,
+        token,
+        base,
+        mid + chrono::Duration::seconds(1),
+        end,
+        runs,
+    )
+}
+
+/// Fails before fetching any job when the remaining API quota cannot cover one request per run.
+/// The `/rate_limit` endpoint does not count against the quota. If it cannot be read, the check
+/// is skipped and the rate limit error handling applies as usual.
+fn check_quota(client: &reqwest::blocking::Client, token: &str, runs: usize) -> Result<()> {
+    #[derive(serde::Deserialize)]
+    struct Core {
+        remaining: usize,
+        reset: i64,
+    }
+    #[derive(serde::Deserialize)]
+    struct Resources {
+        core: Core,
+    }
+    #[derive(serde::Deserialize)]
+    struct RateLimit {
+        resources: Resources,
+    }
+
+    let Ok(body) = get_json(client, token, "https://api.github.com/rate_limit") else {
+        return Ok(());
+    };
+    let Ok(limit) = serde_json::from_str::<RateLimit>(&body) else {
+        return Ok(());
+    };
+    let core = limit.resources.core;
+    if core.remaining >= runs {
+        return Ok(());
+    }
+    let reset = chrono::DateTime::from_timestamp(core.reset, 0)
+        .map(|t| t.format("%H:%M UTC").to_string())
+        .unwrap_or_else(|| "later".to_string());
+    bail!(
+        "Fetching the jobs of {} workflow runs needs about one API request per run, but only {} remain \
+         until the quota resets at {}. No report generated. Use a personal access token \
+         (5,000 requests per hour), reduce `days` (--days), or switch to the `billing` source, \
+         which needs far fewer requests.",
+        runs,
+        core.remaining,
+        reset
+    )
+}
+
+fn collect_jobs_usage(token: &str, owner: &str, repo: &str, days: u32) -> Result<ActionsBill> {
+    let client = reqwest::blocking::Client::new();
+    let end = chrono::Utc::now();
+    let start = end - chrono::Duration::days(days as i64);
+    let base = format!("https://api.github.com/repos/{}/{}/actions", owner, repo);
+
+    // List the runs first, splitting the period when it holds more than the API cap.
+    let mut runs: Vec<Run> = Vec::new();
+    list_runs(&client, token, &base, start, end, &mut runs)?;
+    let mut seen = std::collections::HashSet::new();
+    runs.retain(|r| seen.insert(r.id));
+    check_quota(&client, token, runs.len())?;
 
     // Then fetch the jobs of each run with a pool of worker threads.
     let total = runs.len();
