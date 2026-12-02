@@ -216,7 +216,7 @@ div.highlight { background: none; }
 .prose h2 { margin-top: 2.5rem; padding-top: .5rem; border-top: 1px solid var(--border); }
 .prose h3 { margin-top: 1.75rem; }
 .prose img { max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: var(--radius); }
-.prose table {
+.prose table, table.compare {
   border-collapse: collapse;
   width: 100%;
   display: block;
@@ -224,13 +224,13 @@ div.highlight { background: none; }
   font-size: .95rem;
   margin: 1rem 0;
 }
-.prose th, .prose td {
+.prose th, .prose td, table.compare th, table.compare td {
   border: 1px solid var(--border);
   padding: .45rem .7rem;
   text-align: left;
   vertical-align: top;
 }
-.prose th { background: var(--bg-alt); }
+.prose th, table.compare th { background: var(--bg-alt); }
 
 /* Simulator */
 .simulator { padding-top: 2.5rem; padding-bottom: 3rem; }
