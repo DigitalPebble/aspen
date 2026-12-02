@@ -24,44 +24,78 @@ layout_class: home
   <p>CI runs in data centres, and most GitHub hosted runners are in the US, where the grid still relies heavily on fossil fuels. Free minutes cost you nothing, but the electricity they use still emits carbon and consumes water.</p>
   <p>Aspen takes the minutes your workflows ran on each type of runner, plus the storage they used, and turns them into three figures:</p>
   <ul class="figures">
-    <li><strong>Energy</strong><span>in watt hours, from the estimated power draw of each runner type and the data centre overhead (PUE)</span></li>
-    <li><strong>Carbon</strong><span>in grams of CO<sub>2</sub> equivalent, using the average carbon intensity of the US grid</span></li>
-    <li><strong>Water</strong><span>in litres, for data centre cooling and for generating the electricity</span></li>
+    <li><strong>Energy</strong> <span>in watt hours, from the estimated power draw of each runner type, plus the data centre overhead (PUE, the extra power for cooling and power distribution)</span></li>
+    <li><strong>Carbon</strong> <span>in grams of CO<sub>2</sub> equivalent (CO<sub>2</sub>eq, all greenhouse gases expressed as CO<sub>2</sub>), using the carbon intensity of the US grid (grams of CO<sub>2</sub>eq emitted per kWh generated)</span></li>
+    <li><strong>Water</strong> <span>in litres, for data centre cooling and for generating the electricity</span></li>
   </ul>
   <p>To get a feel for the figures, enter a number of minutes in the <a href="{{ '/simulator/' | relative_url }}">simulator</a>.</p>
-  <p>It writes them to a JSON report, a markdown summary in the job page (totals per repository, per workflow and per runner) and an optional badge for your README.</p>
+  <p>It writes them to a JSON report, a markdown summary in the job page (totals per repository, per workflow and per runner type) and an optional badge for your README. <a href="#output">See a sample of each below.</a></p>
   <p class="note">Aspen estimates from durations and runner types; it does not measure energy on the runner. For measured figures per step, look at <a href="https://github.com/green-coding-solutions/eco-ci-energy-estimation/">eco-ci-energy-estimation</a>.</p>
 </section>
 
 <section id="how" class="wrap">
-  <h2>Two ways to get the data</h2>
-  <p>Aspen can read the usage from two sources. Both cover the same period, the last 30 days by default, so their figures can be compared.</p>
-  <div class="cards">
-    <div class="card">
-      <h3><code>jobs</code> <span class="tag silver">default</span></h3>
-      <p>Reads the jobs of this repository's workflow runs through the Actions API.</p>
-      <ul>
-        <li>Works with the built-in <code>GITHUB_TOKEN</code>, no secret to set up</li>
-        <li>Breaks the emissions down per workflow file</li>
-        <li>Durations are rounded up to whole minutes and the runner type is inferred from labels such as <code>ubuntu-latest</code></li>
-        <li>Storage, self hosted and larger runners are not estimated</li>
-        <li>Makes one API request per workflow run, so it is slower and the built-in token runs out of requests above roughly 950 runs</li>
-      </ul>
-      <p class="card-foot">Start here. The badge is <strong>silver</strong>.</p>
-    </div>
-    <div class="card">
-      <h3><code>billing</code></h3>
-      <p>Reads the organisation's billing report, the data GitHub invoices.</p>
-      <ul>
-        <li>Minutes as billed and runner types from the billing SKU, so it is the more precise of the two</li>
-        <li>Includes Actions and Packages storage</li>
-        <li>No per workflow breakdown, as the billing API does not expose it</li>
-        <li>Makes one API request per calendar month in the period, so it finishes in seconds</li>
-        <li>Needs an organisation token with <code>Administration</code> (read), which can see the billing of every repository</li>
-      </ul>
-      <p class="card-foot">In a workflow, the report is filtered to the current repository. Run the <a href="https://github.com/DigitalPebble/aspen#3-cli-outside-github-actions">command line tool</a> to cover the whole organisation. The badge is <strong>gold</strong>.</p>
-    </div>
-  </div>
+  <h2>Pick a source</h2>
+  <p>Aspen reads the usage from one of two sources. Both cover the same period, the last 30 days by default, so their figures are comparable (not identical: <code>jobs</code> rounds each job up to whole minutes, <code>billing</code> uses the minutes GitHub invoices). Start with <code>jobs</code>. Move to <code>billing</code> when you need storage, the most precise minutes or a whole organisation.</p>
+  <table class="compare">
+    <thead><tr><th></th><th><code>jobs</code> (default)</th><th><code>billing</code></th></tr></thead>
+    <tbody>
+      <tr><th>Reads</th><td>The jobs of this repository's workflow runs, through the Actions API</td><td>The billing report GitHub invoices from</td></tr>
+      <tr><th>Coverage</th><td>One repository, the one the token belongs to</td><td>The whole organisation with the <a href="https://github.com/DigitalPebble/aspen#3-cli-outside-github-actions">command line tool</a>. Inside a workflow, the report is filtered to the current repository</td></tr>
+      <tr><th>Token</th><td>The built-in <code>GITHUB_TOKEN</code>, nothing to set up</td><td>An organisation token with <code>Administration</code> (read)</td></tr>
+      <tr><th>Precision</th><td>Lower. Durations are rounded up to whole minutes and the runner type is guessed from labels such as <code>ubuntu-latest</code></td><td>Higher. Minutes as billed, runner type from the billing SKU (the product code of each runner type)</td></tr>
+      <tr><th>Breakdown</th><td>Per workflow file, per runner type</td><td>Per runner type only, the billing API does not expose workflows</td></tr>
+      <tr><th>Speed and limits</th><td>One API request per workflow run. A few hundred runs take tens of seconds. Fails above about 950 runs with the built-in token (see below)</td><td>One request per calendar month in the period, so a few seconds</td></tr>
+      <tr><th>Badge</th><td>Silver, file <code>badge.json</code></td><td>Gold, file <code>badge-billing.json</code></td></tr>
+      <tr><th>Use when</th><td>You want to try Aspen on one repository, or see which workflow emits most</td><td>You want storage, billed precision or an organisation total</td></tr>
+    </tbody>
+  </table>
+
+  <h3>What gets estimated</h3>
+  <table class="compare">
+    <thead><tr><th></th><th><code>jobs</code></th><th><code>billing</code></th></tr></thead>
+    <tbody>
+      <tr><th>GitHub hosted Linux, Windows, macOS (standard)</th><td>✓</td><td>✓</td></tr>
+      <tr><th>ARM runners</th><td>✓</td><td>✓</td></tr>
+      <tr><th>Actions and Packages storage</th><td>✗</td><td>✓</td></tr>
+      <tr><th>Self hosted runners</th><td>✗ listed, no estimate</td><td>✗ listed, no estimate</td></tr>
+      <tr><th>Larger and GPU runners</th><td>✗ listed, no estimate</td><td>✗ listed, no estimate</td></tr>
+    </tbody>
+  </table>
+  <p>Items marked "listed, no estimate" appear in the report with their minutes but count as zero in the totals, so you can see how much is missing.</p>
+
+  <h3>The 950 runs ceiling</h3>
+  <p>GitHub gives the built-in token 1,000 API requests per hour, and the <code>jobs</code> source needs about one per workflow run in the period. If your repository ran more than roughly 950 workflows in the last 30 days, Aspen stops with an error and a non-zero exit code, and writes no report. It does not produce a partial one. To fix it, pass a personal access token as <code>github_token</code> (5,000 requests per hour), lower <code>days</code>, or switch to <code>billing</code>.</p>
+</section>
+
+<section id="output" class="wrap">
+  <h2>What you get</h2>
+  <p>The JSON report is the billing data with four estimated fields added to each usage item (abridged):</p>
+<pre><code class="language-json">{
+  "usageItems": [{
+    "date": "2026-12-01T01:50:53Z",
+    "sku": "Actions Linux",
+    "quantity": 1.0,
+    "unitType": "Minutes",
+    "repositoryName": "nuttx",
+    "workflow_name": "Depends-On Comment",
+    "energy_usage_wh": 0.223,
+    "co2eq_g": 0.086,
+    "water_cooling_l": 0.000076,
+    "water_electricity_production_l": 0.000797
+  }]
+}
+</code></pre>
+  <p>The job page summary looks like this (from a test fixture, with the <code>billing</code> source):</p>
+  <table class="compare">
+    <thead><tr><th>Runner SKU</th><th>Minutes</th><th>Energy</th><th>CO₂eq</th><th>Water, cooling</th><th>Water, electricity</th></tr></thead>
+    <tbody>
+      <tr><td>Actions Linux</td><td>90</td><td>20.0 Wh</td><td>7.7 g</td><td>6.8 mL</td><td>71.7 mL</td></tr>
+      <tr><td>Actions Linux ARM</td><td>43</td><td>5.5 Wh</td><td>2.1 g</td><td>1.9 mL</td><td>19.8 mL</td></tr>
+      <tr><td>Actions storage</td><td>3</td><td>0.0 Wh</td><td>0.0 g</td><td>0.0 mL</td><td>0.0 mL</td></tr>
+      <tr><th>Total</th><th>136</th><th>25.6 Wh</th><th>9.8 g</th><th>8.7 mL</th><th>91.5 mL</th></tr>
+    </tbody>
+  </table>
+  <p>The real summary adds the same table per repository, and per workflow with the <code>jobs</code> source.</p>
 </section>
 
 <section id="setup" class="wrap">
@@ -91,28 +125,31 @@ jobs:
           name: carbon-estimate
           path: ${{ steps.aspen.outputs.report-path }}
 </code></pre>{% endraw %}
-  <p>To use the <code>billing</code> source instead, pass an organisation token stored as a secret:</p>
+  <p>To use the <code>billing</code> source instead, pass an organisation token stored as a secret. Read this first: that token can read the billing data of every repository in the organisation, including private ones. Store it as a secret, never print it, and avoid running it on workflows that untrusted pull requests can trigger.</p>
 {% raw %}<pre><code class="language-yaml">      - uses: DigitalPebble/aspen@v1
         with:
           source: billing
           github_token: ${{ secrets.ORG_BILLING_TOKEN }}
           publish_badge: true
-          badge_path: badge-billing.json
+          badge_path: badge-billing.json # keeps it apart from the jobs badge
 </code></pre>{% endraw %}
-  <p class="note">The billing token can read the billing data of the whole organisation, including private repositories. Read the <a href="https://github.com/DigitalPebble/aspen#security-considerations">security considerations</a> before using it, especially in a public repository.</p>
+  <p class="note">The <a href="https://github.com/DigitalPebble/aspen#security-considerations">security considerations</a> list what Aspen does to limit the exposure, especially in a public repository.</p>
   <p>All the inputs and outputs of the action are listed in the <a href="https://github.com/DigitalPebble/aspen#1-github-action-with-the-jobs-source">README</a>.</p>
 </section>
 
 <section id="badge" class="wrap">
   <h2>Show a badge</h2>
-  <p>With <code>publish_badge: true</code>, the action commits a <a href="https://shields.io/badges/endpoint-badge">shields.io endpoint</a> file with the emissions over the period to the <code>badges</code> branch. Add it to your README, replacing <code>OWNER/REPO</code> with your repository:</p>
+  <p>With <code>publish_badge: true</code>, the action commits a <a href="https://shields.io/badges/endpoint-badge">shields.io endpoint</a> file (a small JSON file that shields.io turns into an image) with the emissions over the period to the <code>badges</code> branch. The colour tells readers which source produced the figure, and so how precise it is:</p>
+  <table class="compare">
+    <thead><tr><th>Source</th><th>Colour</th><th>File</th><th>Badge</th></tr></thead>
+    <tbody>
+      <tr><td><code>jobs</code></td><td>Silver</td><td><code>badge.json</code> (the default)</td><td><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/DigitalPebble/aspen/badges/badge.json" alt="CI CO2eq badge, jobs source"></td></tr>
+      <tr><td><code>billing</code></td><td>Gold</td><td><code>badge-billing.json</code>, set with <code>badge_path</code> so it does not overwrite the other</td><td><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/DigitalPebble/aspen/badges/badge-billing.json" alt="CI CO2eq badge, billing source"></td></tr>
+    </tbody>
+  </table>
+  <p>Add it to your README, replacing <code>OWNER/REPO</code> with your repository and <code>badge.json</code> with the file of your source:</p>
 <pre><code class="language-markdown">[![CI CO2eq](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/OWNER/REPO/badges/badge.json)](https://aspen.digitalpebble.com/)
 </code></pre>
-  <p>This is what it looks like for Aspen itself, with the <code>jobs</code> source then the <code>billing</code> one:</p>
-  <p class="badges left">
-    <img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/DigitalPebble/aspen/badges/badge.json" alt="CI CO2eq badge, jobs source">
-    <img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/DigitalPebble/aspen/badges/badge-billing.json" alt="CI CO2eq badge, billing source">
-  </p>
   <p>The badge only works for public repositories, since shields.io cannot read a branch of a private one.</p>
 </section>
 
@@ -120,7 +157,7 @@ jobs:
   <h2>Bringing the numbers down</h2>
   <ul>
     <li>Skip runs that are not needed, with <code>paths</code> or <code>paths-ignore</code> filters and a <code>concurrency</code> group with <code>cancel-in-progress</code>.</li>
-    <li>Use ARM runners such as <code>ubuntu-24.04-arm</code> where your code supports it. In Aspen's model they draw 6.66 W against 11.52 W for x86.</li>
+    <li>Use ARM runners such as <code>ubuntu-24.04-arm</code> where your code supports it. In Aspen's model they draw 6.66 W against 11.52 W for x86, figures taken from instance types of other cloud providers (see the <a href="{{ '/methodology/' | relative_url }}">methodology</a>).</li>
     <li>Cache dependencies and build outputs.</li>
     <li>Run your own runners in a region with a low carbon intensity, such as Sweden or France.</li>
   </ul>
