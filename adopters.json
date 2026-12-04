@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "label": "Aspen adopters",
-  "message": "9 repos · 281.46 kgCO2e/30d",
+  "message": "9 repos · 284.7 kgCO2e/30d",
   "color": "c0c0c0",
   "repos": 9,
-  "repos_with_data": 8,
+  "repos_with_data": 9,
   "period": "30d",
-  "co2eq_g": 281458.201,
-  "energy_wh": 732902.079,
-  "water_cooling_l": 249.182,
-  "water_electricity_l": 2622.346
+  "co2eq_g": 284699.737,
+  "energy_wh": 741342.853,
+  "water_cooling_l": 252.052,
+  "water_electricity_l": 2652.547
 }
