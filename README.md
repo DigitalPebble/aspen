@@ -165,6 +165,55 @@ Each run that changes the totals adds a commit to the badge branch, so its histo
 
 The figures cover a rolling period, so a weekly schedule is usually enough. The badge only works for public repositories, as shields.io cannot read the badge branch of a private one. Keep this workflow restricted like any other with write access.
 
+### Without a badge branch
+
+Some projects cannot or do not want a `badges` branch, for example because of a branch policy. They can upload the badge as an artifact of the run instead, and let Aspen fetch it. The job then only needs `actions: read`, and nothing is written to your repository:
+
+```yaml
+permissions:
+  actions: read
+
+steps:
+  - uses: DigitalPebble/aspen@v1
+    id: aspen
+  - uses: actions/upload-artifact@v7
+    with:
+      path: ${{ steps.aspen.outputs.badge-path }}
+      archive: false
+```
+
+With `archive: false` the artifact is the unzipped `badge.json` and takes the name of the file. This needs `actions/upload-artifact@v7`. With an older version, the file is zipped and you add `file: badge.json` to your entry below.
+
+Then open a pull request against the `badges` branch of this repository, adding an entry to [adopters-nobadge.yml](https://github.com/DigitalPebble/aspen/blob/badges/adopters-nobadge.yml) (the quickest way is to [edit the file on GitHub](https://github.com/DigitalPebble/aspen/edit/badges/adopters-nobadge.yml)):
+
+```yaml
+- repo: OWNER/REPO
+  repository_id: 123456789
+  workflow: carbon.yml
+  branch: main
+  artifact: badge.json
+```
+
+| Field | Meaning |
+|---|---|
+| `repo` | Your repository, as `owner/name` |
+| `repository_id` | The numeric id of your repository, from `gh api repos/OWNER/REPO --jq .id`. It stops the badge from being published for a different repository if yours is renamed or deleted and the name is reused |
+| `workflow` | File name of the workflow that runs Aspen |
+| `branch` | The branch the runs must be triggered on, normally your default branch. Runs from other branches and from pull requests are ignored |
+| `artifact` | Name of the artifact with the badge, `badge.json` unless you set `name` or `badge_path` otherwise |
+| `file` | Optional. The file inside the artifact, when it is zipped. Defaults to `artifact` |
+| `output` | Optional. Name of the published badge, `carbon.json` by default. Use `carbon-billing.json` if you also publish the billing badge |
+
+The workflow [adopters-badges.yml](.github/workflows/adopters-badges.yml) runs every Monday at 18:00 UTC. For each entry it takes the latest successful run on `schedule` or `workflow_dispatch` of the given workflow and branch, downloads the artifact, checks its digest and the content of the badge, and publishes it to `badge/OWNER/REPO/carbon.json` on the `badges` branch. A run is processed only once, and entries that fail the checks are skipped. Schedule your own workflow before Monday 18:00 UTC, so that the badge is fresh when it is collected. Your repository must be public.
+
+Your badge is then at:
+
+```markdown
+[![CI CO2eq](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/DigitalPebble/aspen/badges/badge/OWNER/REPO/carbon.json)](https://github.com/DigitalPebble/aspen)
+```
+
+To be counted in the [adopters list](ADOPTERS.md), add your project there with this URL as the link, as described in [Add your project](#add-your-project-to-the-adopters-list).
+
 ## 2. GitHub Action with the `billing` source
 
 Set `source: billing` and pass an organisation token:
@@ -357,7 +406,7 @@ Once your workflow publishes a badge, open a pull request that adds one line to 
 - [Project name](https://github.com/OWNER/REPO/blob/badges/badge.json)
 ```
 
-Replace `OWNER/REPO` with your repository, keep the list in alphabetical order, and use `badge-billing.json` if you publish the billing badge. The quickest way is to [edit the file on GitHub](https://github.com/DigitalPebble/aspen/edit/main/ADOPTERS.md), which forks the repository and opens the pull request for you. Then pick the `adopter.md` template from the template list on the pull request page, or paste its [checklist](.github/PULL_REQUEST_TEMPLATE/adopter.md) in the description.
+Replace `OWNER/REPO` with your repository, keep the list in alphabetical order, and use `badge-billing.json` if you publish the billing badge. If your badge is collected by Aspen instead of living on a branch of your repository (see [Without a badge branch](#without-a-badge-branch)), use `https://github.com/DigitalPebble/aspen/blob/badges/badge/OWNER/REPO/carbon.json` as the link. The quickest way is to [edit the file on GitHub](https://github.com/DigitalPebble/aspen/edit/main/ADOPTERS.md), which forks the repository and opens the pull request for you. Then pick the `adopter.md` template from the template list on the pull request page, or paste its [checklist](.github/PULL_REQUEST_TEMPLATE/adopter.md) in the description.
 
 ## Methodology
 

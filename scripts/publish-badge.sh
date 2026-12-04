@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Commits the badge JSON to a branch of the current repository, without
 # touching the workspace: all git work happens in a temporary directory.
+# BADGE_PATH is a file, which is published under its own name, or a directory,
+# whose files are published at the same paths in the branch.
 # Expects BADGE_PATH, BADGE_BRANCH and GITHUB_TOKEN in the environment.
 set -euo pipefail
 
 BADGE_PATH="${BADGE_PATH:-}"
 BADGE_BRANCH="${BADGE_BRANCH:-badges}"
 
-if [ -z "$BADGE_PATH" ] || [ ! -f "$BADGE_PATH" ]; then
+if [ -z "$BADGE_PATH" ] || { [ ! -f "$BADGE_PATH" ] && [ ! -d "$BADGE_PATH" ]; }; then
   echo "::error::No badge file to publish (badge_path is empty or the file was not written)"
   exit 1
 fi
@@ -18,8 +20,18 @@ fi
 
 # The file keeps its name on the branch, whatever directory it was written to.
 NAME="$(basename "$BADGE_PATH")"
+MESSAGE="Update carbon badge ($NAME)"
+if [ -d "$BADGE_PATH" ]; then
+  NAME="badges"
+  MESSAGE="Update carbon badges"
+fi
 WORK="$(mktemp -d "${RUNNER_TEMP:-/tmp}/aspen-badge.XXXXXX")"
-cp "$BADGE_PATH" "$WORK.payload"
+if [ -d "$BADGE_PATH" ]; then
+  mkdir "$WORK.payload"
+  cp -a "$BADGE_PATH/." "$WORK.payload/"
+else
+  cp "$BADGE_PATH" "$WORK.payload"
+fi
 trap 'rm -rf "$WORK" "$WORK.payload"' EXIT
 
 AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
@@ -40,13 +52,18 @@ for attempt in 1 2 3; do
     git checkout --quiet --orphan "$BADGE_BRANCH"
   fi
 
-  cp "$WORK.payload" "$NAME"
-  git add "$NAME"
+  if [ -d "$WORK.payload" ]; then
+    cp -a "$WORK.payload/." .
+    git add -A .
+  else
+    cp "$WORK.payload" "$NAME"
+    git add "$NAME"
+  fi
   if git diff --cached --quiet; then
     echo "Badge $NAME unchanged on $BADGE_BRANCH"
     exit 0
   fi
-  git commit --quiet -m "Update carbon badge ($NAME)"
+  git commit --quiet -m "$MESSAGE"
 
   if git push --quiet origin "$BADGE_BRANCH"; then
     echo "Published $NAME to branch $BADGE_BRANCH"

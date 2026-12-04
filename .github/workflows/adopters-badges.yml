@@ -1,0 +1,42 @@
+name: Adopters badges
+
+# Collects the badge of the adopters that cannot publish one themselves, from the
+# artifact of their latest run, and commits it to the `badges` branch.
+# The list is `adopters-nobadge.yml` on that branch, see the README, "Without a badge branch".
+on:
+  schedule:
+    - cron: '0 18 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write # to publish the badges on the `badges` branch
+
+concurrency:
+  group: adopters-badges
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: badges
+          path: badges
+          persist-credentials: false
+      - name: Collect the badges
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/fetch-badges.sh badges/adopters-nobadge.yml staged badges
+      - name: Publish the badges
+        if: ${{ !cancelled() }}
+        env:
+          BADGE_PATH: staged
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if [ -d staged ]; then
+            scripts/publish-badge.sh
+          else
+            echo "No new badge"
+          fi
