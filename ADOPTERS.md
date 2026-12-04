@@ -7,6 +7,7 @@ Using Aspen on a public repository? Add it with a pull request, see [Add your pr
 - [Apache OpenNLP](https://github.com/apache/opennlp/blob/badges/badge.json)
 - [Apache Storm](https://github.com/apache/storm/blob/badges/badge.json)
 - [Apache StormCrawler](https://github.com/apache/stormcrawler/blob/badges/badge.json)
+- [Apache Tika](https://github.com/apache/tika/blob/badges/badge.json)
 - [Aspen](https://github.com/DigitalPebble/aspen/blob/badges/badge.json)
 - [BoaviztAPI](https://github.com/Boavizta/boaviztapi/blob/badges/badge.json)
 - [CarbonIntensity API](https://github.com/jnioche/carbonintensity-api/blob/badges/badge.json)
