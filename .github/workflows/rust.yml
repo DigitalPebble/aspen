@@ -4,18 +4,16 @@ on:
   push:
     branches: [ "main" ]
     paths-ignore:
-      - 'README.md'
+      - '*.md'
       - '.github/**'
       - 'docs/**'
-      - 'METHODOLOGY.md'
       - 'scripts/build-site.sh'
   pull_request:
     branches: [ "main" ]
     paths-ignore:
-      - 'README.md'
+      - '*.md'
       - '.github/**'
       - 'docs/**'
-      - 'METHODOLOGY.md'
       - 'scripts/build-site.sh'
 
 env:
