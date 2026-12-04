@@ -20,7 +20,11 @@ fi
 
 # The file keeps its name on the branch, whatever directory it was written to.
 NAME="$(basename "$BADGE_PATH")"
-[ -d "$BADGE_PATH" ] && NAME="badges"
+MESSAGE="Update carbon badge ($NAME)"
+if [ -d "$BADGE_PATH" ]; then
+  NAME="badges"
+  MESSAGE="Update carbon badges"
+fi
 WORK="$(mktemp -d "${RUNNER_TEMP:-/tmp}/aspen-badge.XXXXXX")"
 if [ -d "$BADGE_PATH" ]; then
   mkdir "$WORK.payload"
@@ -59,7 +63,7 @@ for attempt in 1 2 3; do
     echo "Badge $NAME unchanged on $BADGE_BRANCH"
     exit 0
   fi
-  git commit --quiet -m "Update carbon badge ($NAME)"
+  git commit --quiet -m "$MESSAGE"
 
   if git push --quiet origin "$BADGE_BRANCH"; then
     echo "Published $NAME to branch $BADGE_BRANCH"
