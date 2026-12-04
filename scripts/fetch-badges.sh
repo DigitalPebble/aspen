@@ -18,12 +18,16 @@
 #
 # The badge is never copied as it is: it is validated, and only the known keys are
 # written. Entries that fail are reported and skipped, and the script exits 1 at the end.
+# Only badges of new runs are written to the output dir, so that it can be published
+# as it is (see publish-badge.sh). The previous badges and run ids are read from the
+# state dir, the checkout of the branch they are published to (default: the output dir).
 # Needs gh (with GH_TOKEN), jq, yq and unzip.
-# Usage: fetch-badges.sh [adopters-nobadge.yml] [output dir]
+# Usage: fetch-badges.sh [adopters-nobadge.yml] [output dir] [state dir]
 set -uo pipefail
 
 LIST="${1:-adopters-nobadge.yml}"
 OUT="${2:-.}"
+STATE="${3:-$OUT}"
 MAX_BYTES=10240
 MAX_DOWNLOAD=1048576
 
@@ -71,7 +75,8 @@ process() (
   run_id="$(jq -r .id <<<"$run")"
 
   dest="$OUT/badge/$repo"
-  if [ -f "$dest/$output" ] && [ "$(cat "$dest/$output.run" 2>/dev/null)" = "$run_id" ]; then
+  previous="$STATE/badge/$repo"
+  if [ -f "$previous/$output" ] && [ "$(cat "$previous/$output.run" 2>/dev/null)" = "$run_id" ]; then
     echo "$repo: run $run_id already processed"
     exit 0
   fi

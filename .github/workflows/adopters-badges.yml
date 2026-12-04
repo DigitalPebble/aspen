@@ -24,27 +24,19 @@ jobs:
         with:
           ref: badges
           path: badges
+          persist-credentials: false
       - name: Collect the badges
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/fetch-badges.sh badges/adopters-nobadge.yml badges
+        run: scripts/fetch-badges.sh badges/adopters-nobadge.yml staged badges
       - name: Publish the badges
         if: ${{ !cancelled() }}
-        working-directory: badges
+        env:
+          BADGE_PATH: staged
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          [ -d badge ] && git add badge
-          if git diff --cached --quiet; then
-            echo "Badges unchanged"
-            exit 0
+          if [ -d staged ]; then
+            scripts/publish-badge.sh
+          else
+            echo "No new badge"
           fi
-          git commit --quiet -m "Update adopters badges"
-          for attempt in 1 2 3; do
-            if git push --quiet origin HEAD:badges; then
-              exit 0
-            fi
-            git pull --quiet --rebase origin badges
-          done
-          echo "::error::Could not push to the badges branch"
-          exit 1
