@@ -1,0 +1,5 @@
+- repo: DigitalPebble/spruce
+  repository_id: 1021532509
+  workflow: carbon-billing.yml
+  branch: main
+  artifact: badge-billing.json
