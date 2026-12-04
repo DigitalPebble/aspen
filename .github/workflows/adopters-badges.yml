@@ -1,0 +1,50 @@
+name: Adopters badges
+
+# Collects the badge of the adopters that cannot publish one themselves, from the
+# artifact of their latest run, and commits it to the `badges` branch.
+# The list is `adopters-nobadge.yml` on that branch, see the README, "Without a badge branch".
+on:
+  schedule:
+    - cron: '0 18 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write # to publish the badges on the `badges` branch
+
+concurrency:
+  group: adopters-badges
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: badges
+          path: badges
+      - name: Collect the badges
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/fetch-badges.sh badges/adopters-nobadge.yml badges
+      - name: Publish the badges
+        if: ${{ !cancelled() }}
+        working-directory: badges
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          [ -d badge ] && git add badge
+          if git diff --cached --quiet; then
+            echo "Badges unchanged"
+            exit 0
+          fi
+          git commit --quiet -m "Update adopters badges"
+          for attempt in 1 2 3; do
+            if git push --quiet origin HEAD:badges; then
+              exit 0
+            fi
+            git pull --quiet --rebase origin badges
+          done
+          echo "::error::Could not push to the badges branch"
+          exit 1
