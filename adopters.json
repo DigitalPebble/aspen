@@ -6,8 +6,8 @@
   "repos": 8,
   "repos_with_data": 8,
   "period": "30d",
-  "co2eq_g": 5088.696,
-  "energy_wh": 13250.474,
-  "water_cooling_l": 4.504,
-  "water_electricity_l": 47.41
+  "co2eq_g": 5090.677,
+  "energy_wh": 13255.605,
+  "water_cooling_l": 4.506,
+  "water_electricity_l": 47.428
 }
