@@ -43,7 +43,7 @@ Data centres use a growing share of the world's electricity, and a large part of
 
 ## 1. GitHub Action with the `jobs` source
 
-Pin the action to a [release](https://github.com/DigitalPebble/aspen/releases) tag. The prebuilt binary is downloaded and its SHA-256 checksum verified, so there is no Rust toolchain and no build step. The archive's build attestation is also checked with `gh attestation verify`, and only attestations produced by this repository's `release.yml` workflow are accepted.
+Pin the action to a [release](https://github.com/DigitalPebble/aspen/releases) tag. The prebuilt binary is downloaded and its SHA-256 checksum verified, so there is no Rust toolchain and no build step. The archive's build attestation is also checked with `gh attestation verify`, and only attestations produced by this repository's `release.yml` workflow are accepted. When the action is pinned to a full commit SHA, which must be the commit a release tag points to, the attestation must also be for a binary built from exactly that commit (`--source-digest`), so the SHA pins the binary as well as the wrapper code.
 
 When pinned to a commit SHA, the action downloads the release matching the version in its own `Cargo.toml`, so no extra input is needed:
 
