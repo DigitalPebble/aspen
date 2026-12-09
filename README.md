@@ -2,6 +2,8 @@
 
 # Aspen - GitHub Actions Carbon Estimator
 
+[![CI Pipeline](https://raw.githubusercontent.com/bundesverband-green-software/landscape/refs/heads/main/badges/ci-pipeline.svg)](https://landscape.bundesverband-green-software.de)
+
 [![CI CO2eq](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/DigitalPebble/aspen/badges/badge.json)](https://github.com/DigitalPebble/aspen)
 [![CI CO2eq billing](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/DigitalPebble/aspen/badges/badge-billing.json)](https://github.com/DigitalPebble/aspen)
 [![CI water](https://img.shields.io/badge/dynamic/json?url=https://raw.githubusercontent.com/DigitalPebble/aspen/badges/badge.json&query=$.water_cooling_l&label=CI%20%F0%9F%92%A7&suffix=%20L&color=blue)](https://github.com/DigitalPebble/aspen)
