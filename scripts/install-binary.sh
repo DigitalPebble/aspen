@@ -14,11 +14,17 @@ fi
 
 # Pinned to a SHA or a branch => the release matching the checked-out action
 # code, i.e. the version in its Cargo.toml.
+SOURCE_DIGEST=""
 if [ -z "$VERSION" ]; then
   CARGO_TOML="${ACTION_PATH:-$(dirname "$0")/..}/Cargo.toml"
   if [ -f "$CARGO_TOML" ]; then
     CRATE_VERSION=$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' "$CARGO_TOML" | head -n 1)
     [ -n "$CRATE_VERSION" ] && VERSION="v$CRATE_VERSION"
+  fi
+  # Pinned to a full commit SHA: the binary must have been built from exactly
+  # that commit, i.e. the commit the release tag points to.
+  if [[ "${ACTION_REF:-}" =~ ^[0-9a-f]{40}$ ]]; then
+    SOURCE_DIGEST="$ACTION_REF"
   fi
 fi
 
@@ -82,10 +88,17 @@ echo "Checksum OK ($ACTUAL)"
 # built by this repository's release workflow (and not by any other workflow).
 command -v gh >/dev/null \
   || { echo "::error::The GitHub CLI (gh) is required to verify the build attestation"; exit 1; }
-gh attestation verify "$DEST/$ASSET" --repo "$REPO" \
-    --signer-workflow "$REPO/.github/workflows/release.yml" >/dev/null \
-  || { echo "::error::Attestation verification failed for $ASSET"; exit 1; }
-echo "Attestation OK"
+VERIFY_ARGS=(--repo "$REPO" --signer-workflow "$REPO/.github/workflows/release.yml")
+if [ -n "$SOURCE_DIGEST" ]; then
+  VERIFY_ARGS+=(--source-digest "$SOURCE_DIGEST")
+fi
+gh attestation verify "$DEST/$ASSET" "${VERIFY_ARGS[@]}" >/dev/null \
+  || {
+    echo "::error::Attestation verification failed for $ASSET"
+    [ -z "$SOURCE_DIGEST" ] || echo "::error::The action is pinned to $SOURCE_DIGEST, which must be the commit a release tag points to (the binary was not built from it)"
+    exit 1
+  }
+echo "Attestation OK${SOURCE_DIGEST:+ (built from $SOURCE_DIGEST)}"
 
 if [ "$EXT" = "zip" ]; then
   unzip -q -o "$DEST/$ASSET" -d "$DEST" 2>/dev/null || 7z x -y -o"$DEST" "$DEST/$ASSET" >/dev/null
