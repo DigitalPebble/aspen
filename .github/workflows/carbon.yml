@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   estimate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Aspen - GitHub Actions Carbon Estimator
         id: aspen
