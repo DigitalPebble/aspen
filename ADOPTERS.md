@@ -10,4 +10,5 @@ Using Aspen on a public repository? Add it with a pull request, see [Add your pr
 - [Aspen](https://github.com/DigitalPebble/aspen/blob/badges/badge.json)
 - [BoaviztAPI](https://github.com/Boavizta/boaviztapi/blob/badges/badge.json)
 - [CarbonIntensity API](https://github.com/jnioche/carbonintensity-api/blob/badges/badge.json)
+- [Claude-Carbon](https://github.com/gwittebolle/claude-carbon/blob/badges/badge.json)
 - [SPRUCE](https://github.com/DigitalPebble/spruce/blob/badges/badge-billing.json)
