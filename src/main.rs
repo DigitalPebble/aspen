@@ -172,6 +172,7 @@ fn main() -> Result<()> {
             ),
         };
         println!("Fetching billing data for {}", account);
+        print_quota(&reqwest::blocking::Client::new(), token);
         let bill = if cli.year.is_none() && cli.month.is_none() && cli.day.is_none() {
             badge_period = format!("{}d", cli.days);
             fetch_billing_last_days(token, &account, cli.days)?
@@ -356,9 +357,10 @@ fn fetch_billing_usage(
 /// GitHub returns at most this many results for a filtered runs query, whatever the pagination.
 const RUNS_QUERY_CAP: usize = 1000;
 const RUN_PAGE_SIZE: usize = 100;
-/// Most runs Aspen will list for one report. Beyond this the `jobs` source would need far more
-/// API requests than even a personal access token allows in an hour.
-const MAX_RUNS: usize = 5000;
+/// Most runs Aspen will list when the remaining API quota cannot be read: the highest hourly
+/// limit any token gets (GitHub Enterprise Cloud). Otherwise the remaining quota is the cap,
+/// as each run needs one more request to fetch its jobs.
+const FALLBACK_MAX_RUNS: usize = 15000;
 
 /// Error for a period whose runs cannot all be listed.
 fn too_many_runs(detail: String) -> anyhow::Error {
@@ -529,13 +531,14 @@ fn fetch_jobs_usage(token: &str, owner: &str, repo: &str, days: u32) -> Result<A
 
 /// Lists the completed runs created between `start` and `end` (both inclusive, to the second).
 /// GitHub caps a filtered query at 1000 results, so a window holding more is halved and
-/// each half is listed on its own.
+/// each half is listed on its own. Fails as soon as there are more than `max_runs` runs.
 fn list_runs(
     client: &reqwest::blocking::Client,
     token: &str,
     base: &str,
     start: chrono::DateTime<chrono::Utc>,
     end: chrono::DateTime<chrono::Utc>,
+    max_runs: usize,
     runs: &mut Vec<Run>,
 ) -> Result<()> {
     #[derive(serde::Deserialize)]
@@ -563,13 +566,14 @@ fn list_runs(
             page
         );
         let listed: Runs = serde_json::from_str(&get_json(client, token, &url)?)?;
-        if page == 1 && listed.total_count > MAX_RUNS {
+        if page == 1 && runs.len() + listed.total_count > max_runs {
             return Err(too_many_runs(format!(
-                "At least {} workflow runs between {} and {}, more than the {} Aspen can list",
-                listed.total_count,
+                "At least {} workflow runs between {} and {}, more than the {} whose jobs \
+                 the API quota allows fetching",
+                runs.len() + listed.total_count,
                 start.format(FORMAT),
                 end.format(FORMAT),
-                MAX_RUNS
+                max_runs
             )));
         }
         if page == 1 && listed.total_count > RUNS_QUERY_CAP {
@@ -591,10 +595,11 @@ fn list_runs(
 
     if !capped {
         runs.extend(window);
-        if runs.len() > MAX_RUNS {
+        if runs.len() > max_runs {
             return Err(too_many_runs(format!(
-                "More than {} workflow runs in the period, more than Aspen can list",
-                MAX_RUNS
+                "More than {} workflow runs in the period, more than the API quota allows fetching \
+                 the jobs of",
+                max_runs
             )));
         }
         return Ok(());
@@ -613,23 +618,30 @@ fn list_runs(
         end.format(FORMAT)
     );
     let mid = start + (end - start) / 2;
-    list_runs(client, token, base, start, mid, runs)?;
+    list_runs(client, token, base, start, mid, max_runs, runs)?;
     list_runs(
         client,
         token,
         base,
         mid + chrono::Duration::seconds(1),
         end,
+        max_runs,
         runs,
     )
 }
 
-/// Fails before fetching any job when the remaining API quota cannot cover one request per run.
-/// The `/rate_limit` endpoint does not count against the quota. If it cannot be read, the check
-/// is skipped and the rate limit error handling applies as usual.
-fn check_quota(client: &reqwest::blocking::Client, token: &str, runs: usize) -> Result<()> {
+struct Quota {
+    limit: usize,
+    remaining: usize,
+    reset: String,
+}
+
+/// Reads the hourly limit and remaining core GitHub API quota from `/rate_limit` (which does not count against
+/// the quota). Returns `None` if the endpoint cannot be read or parsed.
+fn fetch_quota(client: &reqwest::blocking::Client, token: &str) -> Option<Quota> {
     #[derive(serde::Deserialize)]
     struct Core {
+        limit: usize,
         remaining: usize,
         reset: i64,
     }
@@ -642,21 +654,44 @@ fn check_quota(client: &reqwest::blocking::Client, token: &str, runs: usize) -> 
         resources: Resources,
     }
 
-    let Ok(body) = get_json(client, token, "https://api.github.com/rate_limit") else {
-        return Ok(());
-    };
-    let Ok(limit) = serde_json::from_str::<RateLimit>(&body) else {
-        return Ok(());
-    };
+    let body = get_json(client, token, "https://api.github.com/rate_limit").ok()?;
+    let limit = serde_json::from_str::<RateLimit>(&body).ok()?;
     let core = limit.resources.core;
     let reset = chrono::DateTime::from_timestamp(core.reset, 0)
         .map(|t| t.format("%H:%M UTC").to_string())
         .unwrap_or_else(|| "later".to_string());
-    eprintln!(
-        "GitHub API quota: {} requests remaining (resets at {}), about {} needed to fetch the jobs",
-        core.remaining, reset, runs
+    Some(Quota {
+        limit: core.limit,
+        remaining: core.remaining,
+        reset,
+    })
+}
+
+fn print_quota_line(quota: &Quota) {
+    println!(
+        "GitHub API quota: {} of {} requests per hour remaining (resets at {})",
+        quota.remaining, quota.limit, quota.reset
     );
-    if core.remaining >= runs {
+}
+
+fn print_quota(client: &reqwest::blocking::Client, token: &str) {
+    if let Some(quota) = fetch_quota(client, token) {
+        print_quota_line(&quota);
+    }
+}
+
+/// Fails before fetching any job when the remaining API quota cannot cover one request per run.
+/// The `/rate_limit` endpoint does not count against the quota. If it cannot be read, the check
+/// is skipped and the rate limit error handling applies as usual.
+fn check_quota(client: &reqwest::blocking::Client, token: &str, runs: usize) -> Result<()> {
+    let Some(quota) = fetch_quota(client, token) else {
+        return Ok(());
+    };
+    println!(
+        "GitHub API quota: {} requests remaining (resets at {}), about {} needed to fetch the jobs",
+        quota.remaining, quota.reset, runs
+    );
+    if quota.remaining >= runs {
         return Ok(());
     }
     bail!(
@@ -665,20 +700,27 @@ fn check_quota(client: &reqwest::blocking::Client, token: &str, runs: usize) -> 
          (5,000 requests per hour), reduce `days` (--days), or switch to the `billing` source, \
          which needs far fewer requests.",
         runs,
-        core.remaining,
-        reset
+        quota.remaining,
+        quota.reset
     )
 }
 
 fn collect_jobs_usage(token: &str, owner: &str, repo: &str, days: u32) -> Result<ActionsBill> {
     let client = reqwest::blocking::Client::new();
+    let max_runs = match fetch_quota(&client, token) {
+        Some(quota) => {
+            print_quota_line(&quota);
+            quota.remaining
+        }
+        None => FALLBACK_MAX_RUNS,
+    };
     let end = chrono::Utc::now();
     let start = end - chrono::Duration::days(days as i64);
     let base = format!("https://api.github.com/repos/{}/{}/actions", owner, repo);
 
     // List the runs first, splitting the period when it holds more than the API cap.
     let mut runs: Vec<Run> = Vec::new();
-    list_runs(&client, token, &base, start, end, &mut runs)?;
+    list_runs(&client, token, &base, start, end, max_runs, &mut runs)?;
     let mut seen = std::collections::HashSet::new();
     runs.retain(|r| seen.insert(r.id));
     check_quota(&client, token, runs.len())?;

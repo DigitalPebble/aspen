@@ -65,7 +65,7 @@ The action analyses the jobs of this repository's workflow runs with the built-i
 
 The built-in token is limited by GitHub to 1,000 API requests per hour (15,000 on GitHub Enterprise Cloud), and the `jobs` source needs about one request per workflow run. Before fetching any job, Aspen reads the remaining quota and, if it is lower than the number of runs in the period, prints an error and exits with a non-zero code, without writing the report or the summary. If the quota runs out during the fetch anyway (runs with more than 100 jobs need extra requests, and other workflows may share the token), it fails the same way. Pass a personal access token (5,000 requests per hour) as `github_token`, lower `days`, or switch to the `billing` source, which needs far fewer requests.
 
-Aspen lists at most 5,000 runs per report. If the period holds more (or GitHub cannot return all the runs of a time slice), it exits with an error and suggests reducing `days`, rather than reporting partial data.
+Aspen stops listing runs as soon as there are more than the remaining API quota could fetch the jobs of (15,000 if the quota cannot be read). If the period holds more runs than that (or GitHub cannot return all the runs of a time slice), it exits with an error and suggests reducing `days`, rather than reporting partial data.
 
 | Input | Default | Description |
 |-------|---------|-------------|
