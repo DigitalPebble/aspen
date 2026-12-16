@@ -4,7 +4,7 @@ The CLI is for administrators who want data for the **entire organisation**, and
 
 ## Setting the token
 
-The token is read from the `INPUT_GITHUB_TOKEN` environment variable. There is no `--token` option on purpose: a value passed on the command line shows up in the process list, in your shell history and in the output of tools such as `cargo run`. To type or paste it without it being echoed or stored in your history:
+The token is read from the `INPUT_GITHUB_TOKEN` environment variable.
 
 ```bash
 read -rs INPUT_GITHUB_TOKEN && export INPUT_GITHUB_TOKEN
