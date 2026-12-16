@@ -232,7 +232,7 @@ The badge shows the total over the period, in g or kg CO2eq. Its colour shows wh
 - **Storage media and replication are assumed.** GitHub publishes neither, so both come from the defaults of comparable cloud services (see [Storage](#storage)).
 - **Network and artifact transfer are not included.**
 - **CPU load is not known.** Every minute of a given runner type is priced at 50% load (see [Runner power](#runner-power)), whatever the job was actually doing.
-- **The `jobs` source is an approximation.** Durations are rounded up per job and runner types are guessed from labels. The source covers at most 5,000 runs.
+- **The `jobs` source is an approximation.** Durations are rounded up per job and runner types are guessed from labels. The source covers at most as many runs as the token has API requests left in the hour: roughly 950 with the built-in token, 14,800 on GitHub Enterprise Cloud.
 - **Water uses one WUE and one WCF for everything.** Neither varies by region, season or water stress (see [Water](#water)).
 - **One grid and one PUE for everything.** All jobs are treated as running in the US, at the same time of year.
 

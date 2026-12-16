@@ -520,8 +520,9 @@ fn fetch_jobs_usage(token: &str, owner: &str, repo: &str, days: u32) -> Result<A
             anyhow::anyhow!(
                 "GitHub API rate limit reached while reading workflow runs, no report generated. \
                  The `jobs` source needs about one request per run and the built-in token allows \
-                 1,000 requests per hour. Use a personal access token (5,000 requests per hour), \
-                 reduce `days`, or switch to the `billing` source, which needs far fewer requests."
+                 1,000 requests per hour (15,000 on GitHub Enterprise Cloud). Reduce `days`, use a \
+                 personal access token (5,000 requests per hour) if this token only gets 1,000, \
+                 or switch to the `billing` source, which needs far fewer requests."
             )
         } else {
             e
@@ -696,8 +697,8 @@ fn check_quota(client: &reqwest::blocking::Client, token: &str, runs: usize) -> 
     }
     bail!(
         "Fetching the jobs of {} workflow runs needs about one API request per run, but only {} remain \
-         until the quota resets at {}. No report generated. Use a personal access token \
-         (5,000 requests per hour), reduce `days` (--days), or switch to the `billing` source, \
+         until the quota resets at {}. No report generated. Reduce `days` (--days), use a personal \
+         access token (5,000 requests per hour) if this token only gets 1,000, or switch to the `billing` source, \
          which needs far fewer requests.",
         runs,
         quota.remaining,
