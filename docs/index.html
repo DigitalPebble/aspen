@@ -44,7 +44,7 @@ layout_class: home
       <tr><th>Token</th><td>The built-in <code>GITHUB_TOKEN</code>, nothing to set up</td><td>An organisation token with <code>Administration</code> (read)</td></tr>
       <tr><th>Precision</th><td>Lower. Durations are rounded up to whole minutes and the runner type is guessed from labels such as <code>ubuntu-latest</code></td><td>Higher. Minutes as billed, runner type from the billing SKU (the product code of each runner type)</td></tr>
       <tr><th>Breakdown</th><td>Per workflow file, per runner type</td><td>Per runner type only, the billing API does not expose workflows</td></tr>
-      <tr><th>Speed and limits</th><td>One API request per workflow run. A few hundred runs take tens of seconds. Fails above about 950 runs with the built-in token (see below)</td><td>One request per calendar month in the period, so a few seconds</td></tr>
+      <tr><th>Speed and limits</th><td>One API request per workflow run. A few hundred runs take tens of seconds. With the built-in token, fails above about 950 runs in the period, or 14,800 on GitHub Enterprise Cloud (see below)</td><td>One request per calendar month in the period, so a few seconds</td></tr>
       <tr><th>Badge</th><td>Silver, file <code>badge.json</code></td><td>Gold, file <code>badge-billing.json</code></td></tr>
       <tr><th>Use when</th><td>You want to try Aspen on one repository, or see which workflow emits most</td><td>You want storage, billed precision or an organisation total</td></tr>
     </tbody>
@@ -63,8 +63,8 @@ layout_class: home
   </table>
   <p>Items marked "listed, no estimate" appear in the report with their minutes but count as zero in the totals, so you can see how much is missing.</p>
 
-  <h3>The 950 runs ceiling</h3>
-  <p>GitHub gives the built-in token 1,000 API requests per hour, and the <code>jobs</code> source needs about one per workflow run in the period. If your repository ran more than roughly 950 workflows in the last 30 days, Aspen stops with an error and a non-zero exit code, and writes no report. It does not produce a partial one. To fix it, pass a personal access token as <code>github_token</code> (5,000 requests per hour), lower <code>days</code>, or switch to <code>billing</code>.</p>
+  <h3>The API quota ceiling</h3>
+  <p>GitHub gives the built-in token 1,000 API requests per hour per repository, or 15,000 when the repository belongs to a GitHub Enterprise Cloud account. All the workflows of the repository share that quota, and the <code>jobs</code> source needs about one request per workflow run in the period (<code>days</code>, 30 by default). If the period holds more runs than the requests left, roughly 950 on the standard quota, Aspen stops with an error and a non-zero exit code, and writes no report. It does not produce a partial one. Aspen prints the remaining quota and the hourly limit when it starts, so the log shows which one applies. To fix it, lower <code>days</code>, pass a personal access token as <code>github_token</code> (5,000 requests per hour) if the built-in token only gets 1,000, or switch to <code>billing</code>.</p>
 </section>
 
 <section id="output" class="wrap">
