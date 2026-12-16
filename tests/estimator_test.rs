@@ -275,3 +275,73 @@ fn computes_correct_values_for_macos() {
         );
     }
 }
+
+mod locations {
+    use aspen::estimator::{calculate_carbon_impact, calculate_carbon_impact_with_locations};
+    use aspen::model::ActionsBill;
+
+    /// One hour on a standard Linux runner (11.52 W), in the given location.
+    fn bill(date: &str, location: Option<(&str, &str)>) -> ActionsBill {
+        let location = location.map_or(String::new(), |(c, r)| {
+            format!(r#","cloud":"{c}","region":"{r}""#)
+        });
+        ActionsBill::from_json(&format!(
+            r#"{{"usageItems":[{{"date":"{date}","product":"actions","sku":"Actions Linux",
+            "quantity":60.0,"unitType":"Minutes","pricePerUnit":0.0,"grossAmount":0.0,
+            "discountAmount":0.0,"netAmount":0.0,"repositoryName":"r"{location}}}]}}"#
+        ))
+        .unwrap()
+    }
+
+    fn co2(mut bill: ActionsBill, with_locations: bool) -> f64 {
+        if with_locations {
+            calculate_carbon_impact_with_locations(&mut bill);
+        } else {
+            calculate_carbon_impact(&mut bill);
+        }
+        bill.usage_items[0].co2eq_g.unwrap()
+    }
+
+    const ENERGY_KWH: f64 = 11.52 * 1.16 / 1000.0;
+
+    fn round3(v: f64) -> f64 {
+        (v * 1000.0).round() / 1000.0
+    }
+
+    #[test]
+    fn uses_the_factors_of_the_location() {
+        let b = bill("2025-06-01T10:00:00Z", Some(("Azure", "northcentralus")));
+        assert_eq!(co2(b, true), round3(ENERGY_KWH * 247.234));
+    }
+
+    #[test]
+    fn locations_are_ignored_unless_asked_for() {
+        let b = bill("2025-06-01T10:00:00Z", Some(("Azure", "northcentralus")));
+        assert_eq!(co2(b, false), round3(ENERGY_KWH * 384.0));
+    }
+
+    #[test]
+    fn items_without_a_known_location_use_the_defaults() {
+        let b = bill("2025-06-01T10:00:00Z", None);
+        assert_eq!(co2(b, true), round3(ENERGY_KWH * 384.0));
+        let b = bill("2025-06-01T10:00:00Z", Some(("Azure", "nowhere")));
+        assert_eq!(co2(b, true), round3(ENERGY_KWH * 384.0));
+    }
+
+    #[test]
+    fn uses_the_pue_and_water_factors_of_the_location() {
+        // AWS us-east-1 in 2025: PUE 1.15, WUE 0.06, WCF 2.312704, 356.592 gCO2eq/kWh
+        let mut b = bill("2025-06-01T10:00:00Z", Some(("AWS", "us-east-1")));
+        calculate_carbon_impact_with_locations(&mut b);
+        let item = &b.usage_items[0];
+        let kwh = 11.52 * 1.15 / 1000.0;
+        assert_eq!(item.energy_usage_wh, Some(round3(kwh * 1000.0)));
+        assert_eq!(item.co2eq_g, Some(round3(kwh * 356.592)));
+        let round6 = |v: f64| (v * 1e6).round() / 1e6;
+        assert_eq!(item.water_cooling_l, Some(round6(kwh * 0.06)));
+        assert_eq!(
+            item.water_electricity_production_l,
+            Some(round6(kwh * 2.312704))
+        );
+    }
+}

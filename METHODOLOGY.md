@@ -158,9 +158,13 @@ SKU names are matched in lower case. A SKU billed in gigabyte hours that is not 
 
 The Power Usage Effectiveness accounts for cooling, power distribution and other data centre overhead. Aspen uses 1.16, the value [reported by Microsoft](https://datacenters.microsoft.com/sustainability/efficiency/) for its data centres in the Americas in 2025, since GitHub hosted runners run on Azure.
 
+With `locations`, a job whose region is known gets the PUE of that region instead (see [Location of a job](#location-of-a-job)).
+
 ## Grid carbon intensity
 
-Aspen uses 384 gCO2eq/kWh, the average for the US in 2025 from [Ember](https://ember-energy.org). GitHub does not say which Azure regions its runners use, but most of them are in the US. The figure is a yearly average and does not reflect the time of day a job ran.
+Aspen uses 384 gCO2eq/kWh, the average for the US in 2025 from [Ember](https://ember-energy.org). The runners hosted by GitHub are in US regions of Azure and, for some jobs, of AWS. The figure is a yearly average and does not reflect the time of day a job ran.
+
+With `locations`, a job whose region is known gets the Ember figure for that region and the year it ran in. For the ten regions in the table under [Location of a job](#location-of-a-job), the 2025 figures range from 134.863 gCO2eq/kWh (Azure `westus2`) to 379.354 (Azure `southcentralus`).
 
 ## Water
 
@@ -188,7 +192,54 @@ Aspen uses 3.5781 L/kWh, the average of the [WRI](https://www.wri.org/data/datas
 
 Electricity generation is the larger share, about ten times the cooling figure with these coefficients. It also depends on the grid and not on the data centre, so it falls as the grid moves to wind and solar.
 
-Like the grid carbon intensity, both factors are single averages and ignore which region a job ran in. Water stress is not taken into account, so a litre in a dry region counts the same as one elsewhere.
+By default, like the grid carbon intensity, both factors are single averages and ignore which region a job ran in. With `locations`, a job whose region is known gets the WUE and WCF of that region (see [Location of a job](#location-of-a-job)). Water stress is not taken into account either way, so a litre in a dry region counts the same as one elsewhere.
+
+## Location of a job
+
+The log of each job on a Linux or Windows runner hosted by GitHub starts with the cloud provider and region it ran in:
+
+```
+##[group]Runner Image Provisioner
+...
+Region: northcentralus
+Cloud: Azure
+##[endgroup]
+```
+
+Over the 43 jobs of 30 runs of this repository in December 2026, 37 ran in eight US regions of Azure and 4 in two US regions of AWS. The other 2 ran on macOS, whose logs do not name a region.
+
+| Cloud | Region | Jobs | Ember 2025 (gCO2eq/kWh) |
+|---|---|---|---|
+| Azure | centralus | 13 | 312.815 |
+| Azure | eastus2 | 5 | 356.592 |
+| Azure | westus2 | 5 | 134.863 |
+| Azure | northcentralus | 4 | 247.234 |
+| Azure | eastus | 4 | 356.592 |
+| Azure | southcentralus | 3 | 379.354 |
+| Azure | westus3 | 2 | 311.362 |
+| Azure | westus | 1 | 189.264 |
+| AWS | us-west-2 | 3 | 199.612 |
+| AWS | us-east-1 | 1 | 356.592 |
+
+With `--locations` (the `locations` input of the action) and the `jobs` source, Aspen fetches the log of each Linux and Windows job and reads these two lines, without downloading the rest of the log. It costs one API request per job, on top of the one per run. The report then has a `cloud` and a `region` for each job found, and the factors below replace the defaults for that job:
+
+| Factor | Source | Lookup |
+|---|---|---|
+| Grid carbon intensity | [Ember](https://ember-energy.org/creative-commons/) (CC BY 4.0), `ember/ember_co2_intensity.csv` | provider and region |
+| PUE and WUE | Microsoft, `azure-pue-wue.csv`, and AWS, `aws-pue-wue.csv` | provider and region; for AWS, then the geography average whose pattern matches the region (e.g. `(us\|ca\|mx)-.+`), then the `GLOBAL` average |
+| WCF | [WRI](https://www.wri.org/data/dataset-guidance-calculating-water-use-embedded-purchased-electricity), `wcf.csv` | provider and region |
+
+For the factors published by year, Aspen takes the figure for the year the job ran in, else the closest earlier year, else the first year published. Ember data lags by about a year, so a job in 2026 gets the 2025 figure. These are the rules [SPRUCE](https://github.com/DigitalPebble/spruce) applies.
+
+The files are copied unchanged from SPRUCE into [`resources/spruce`](resources/spruce) by `scripts/update-spruce-data.sh`, which records the SPRUCE commit they come from in `resources/spruce/SOURCE`. They are compiled into the binary, so the figures do not change between runs of the same version.
+
+A job keeps the default factors when:
+
+- it ran on macOS or on a self-hosted runner, whose logs do not name a region;
+- its log is gone, as GitHub deletes logs after the retention period of the repository (90 days by default);
+- its region has no figure for a factor, in which case only that factor falls back to the default.
+
+Storage is never located and always uses the defaults. The `billing` source has no job logs, so `--locations` only applies to the `jobs` source, or to a report from it read back with `--file`.
 
 ## Worked example
 
@@ -233,7 +284,8 @@ The badge shows the total over the period, in g or kg CO2eq. Its colour shows wh
 - **Network and artifact transfer are not included.**
 - **CPU load is not known.** Every minute of a given runner type is priced at 50% load (see [Runner power](#runner-power)), whatever the job was actually doing.
 - **The `jobs` source is an approximation.** Durations are rounded up per job and runner types are guessed from labels. The source covers at most as many runs as the token has API requests left in the hour: roughly 950 with the built-in token, 14,800 on GitHub Enterprise Cloud.
-- **Water uses one WUE and one WCF for everything.** Neither varies by region, season or water stress (see [Water](#water)).
-- **One grid and one PUE for everything.** All jobs are treated as running in the US, at the same time of year.
+- **Water uses one WUE and one WCF for everything, unless `locations` is on.** Neither varies by season or water stress, and without `locations` neither varies by region (see [Water](#water)).
+- **One grid and one PUE for everything, unless `locations` is on.** Without it, all jobs are treated as running in the US. With it, macOS jobs and jobs whose logs are gone still are. Either way, the grid figure is a yearly average.
+- **Locations cost API requests.** With `locations`, the `jobs` source needs one more request per Linux or Windows job, so a report covers fewer runs within the hourly quota.
 
 If you have better figures for any of these, issues and pull requests are welcome.

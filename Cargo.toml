@@ -14,3 +14,4 @@ once_cell = "1"
 anyhow = "1"
 clap = { version = "4", features = ["derive", "env"] }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+regex-lite = "0.1.9"

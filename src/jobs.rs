@@ -4,6 +4,7 @@
 //! (`GET /repos/{owner}/{repo}/actions/runs/{id}/jobs`), as an alternative to
 //! the organization billing API.
 
+use crate::locations::Location;
 use crate::model::UsageItem;
 use chrono::DateTime;
 use serde::Deserialize;
@@ -16,6 +17,8 @@ struct JobsPage {
 
 #[derive(Debug, Deserialize)]
 struct Job {
+    #[serde(default)]
+    id: Option<u64>,
     started_at: Option<String>,
     completed_at: Option<String>,
     #[serde(default)]
@@ -103,6 +106,9 @@ pub fn items_from_jobs(json: &str, owner: &str, repo: &str) -> anyhow::Result<Ve
             repository_name: repo.to_string(),
             workflow_name: None,
             workflow_path: None,
+            job_id: job.id,
+            cloud: None,
+            region: None,
             energy_usage_wh: None,
             co2eq_g: None,
             water_cooling_l: None,
@@ -110,4 +116,52 @@ pub fn items_from_jobs(json: &str, owner: &str, repo: &str) -> anyhow::Result<Ve
         });
     }
     Ok(items)
+}
+
+/// Most lines of a job log read to find its location. The `Runner Image Provisioner`
+/// group that holds it comes within the first dozen lines.
+const LOCATION_MAX_LINES: usize = 100;
+
+/// Whether the log of a job on this SKU can name where it ran. The logs of the Linux and
+/// Windows runners hosted by GitHub do; those of macOS and self-hosted runners do not, so
+/// their logs are not fetched.
+pub fn sku_has_location(sku: &str) -> bool {
+    sku.starts_with("Actions Linux") || sku.starts_with("Actions Windows")
+}
+
+/// Reads the cloud provider and region a job ran in from the start of its log:
+///
+/// ```text
+/// 2026-12-16T15:56:45.7443500Z ##[group]Runner Image Provisioner
+/// ...
+/// 2026-12-16T15:56:45.7481872Z Region: northcentralus
+/// 2026-12-16T15:56:45.7482547Z Cloud: Azure
+/// 2026-12-16T15:56:45.7483520Z ##[endgroup]
+/// ```
+///
+/// Stops at the first step of the job, or after `LOCATION_MAX_LINES` lines, so that the
+/// rest of the log is never read. Returns `None` when either line is missing.
+pub fn location_from_log(log: impl std::io::BufRead) -> Option<Location> {
+    let mut cloud = None;
+    let mut region = None;
+    for line in log.lines().take(LOCATION_MAX_LINES) {
+        let Ok(line) = line else { break };
+        // each line starts with a timestamp, and the first with a byte order mark
+        let text = line.split_once(' ').map_or("", |(_, rest)| rest).trim();
+        if text.starts_with("##[group]Run ") {
+            break;
+        }
+        if let Some(v) = text.strip_prefix("Region:") {
+            region = Some(v.trim().to_string());
+        } else if let Some(v) = text.strip_prefix("Cloud:") {
+            cloud = Some(v.trim().to_string());
+        }
+        if let (Some(c), Some(r)) = (&cloud, &region) {
+            if c.is_empty() || r.is_empty() {
+                return None;
+            }
+            return Some(Location::new(c, r));
+        }
+    }
+    None
 }

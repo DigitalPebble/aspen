@@ -116,3 +116,72 @@ fn summary_has_a_workflow_table_when_names_are_known() {
         "[CI](https://github.com/DigitalPebble/aspen/blob/HEAD/.github/workflows/ci.yml)"
     ));
 }
+
+mod locations {
+    use aspen::jobs::{items_from_jobs, location_from_log, sku_has_location};
+    use aspen::locations::Location;
+
+    /// The start of a job log on a Linux runner, with the byte order mark of the first line.
+    const LINUX_LOG: &str = "\u{feff}2026-12-16T15:56:45.7348947Z Current runner version: '2.338.2'
+2026-12-16T15:56:45.7443500Z ##[group]Runner Image Provisioner
+2026-12-16T15:56:45.7444366Z Hosted Compute Agent
+2026-12-16T15:56:45.7445067Z Version: 20261207.648
+2026-12-16T15:56:45.7481872Z Region: northcentralus
+2026-12-16T15:56:45.7482547Z Cloud: Azure
+2026-12-16T15:56:45.7483520Z ##[endgroup]
+2026-12-16T15:56:45.7486384Z ##[group]VM Image
+2026-12-16T15:56:45.7488649Z - OS: Linux (x64)
+";
+
+    #[test]
+    fn reads_the_location_from_the_log() {
+        assert_eq!(
+            location_from_log(LINUX_LOG.as_bytes()),
+            Some(Location::new("Azure", "northcentralus"))
+        );
+    }
+
+    #[test]
+    fn reads_the_location_in_either_order() {
+        let log = "2026-12-16T13:48:09.0414009Z Cloud: AWS\n2026-12-16T13:48:09.0413159Z Region: us-west-2\n";
+        assert_eq!(
+            location_from_log(log.as_bytes()),
+            Some(Location::new("AWS", "us-west-2"))
+        );
+    }
+
+    #[test]
+    fn no_location_without_both_lines() {
+        let log = "2026-12-16T13:48:09.0413159Z Region: westus2\n2026-12-16T13:48:11.1681194Z ##[group]Run actions/checkout@v7\n";
+        assert_eq!(location_from_log(log.as_bytes()), None);
+        assert_eq!(location_from_log("".as_bytes()), None);
+    }
+
+    #[test]
+    fn stops_at_the_first_step() {
+        // a step printing these lines must not be taken for the runner's location
+        let log = "2026-12-16T13:48:11.1681194Z ##[group]Run ./deploy.sh\n\
+                   2026-12-16T13:48:12.0000000Z Region: eu-west-1\n\
+                   2026-12-16T13:48:12.0000000Z Cloud: AWS\n";
+        assert_eq!(location_from_log(log.as_bytes()), None);
+    }
+
+    #[test]
+    fn only_linux_and_windows_logs_have_a_location() {
+        assert!(sku_has_location("Actions Linux"));
+        assert!(sku_has_location("Actions Linux Slim"));
+        assert!(sku_has_location("Actions Linux ARM"));
+        assert!(sku_has_location("Actions Windows"));
+        assert!(!sku_has_location("Actions macOS 3-core"));
+        assert!(!sku_has_location("Self-hosted"));
+    }
+
+    #[test]
+    fn items_keep_the_job_id_out_of_the_report() {
+        let json = r#"{"jobs":[{"id":153568320073,"started_at":"2025-03-01T10:00:00Z","completed_at":"2025-03-01T10:01:00Z","labels":["ubuntu-latest"]}]}"#;
+        let items = items_from_jobs(json, "o", "r").unwrap();
+        assert_eq!(items[0].job_id, Some(153568320073));
+        let bill = aspen::model::ActionsBill { usage_items: items };
+        assert!(!bill.to_json().unwrap().contains("153568320073"));
+    }
+}

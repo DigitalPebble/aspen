@@ -23,6 +23,13 @@ inputs:
     description: 'Number of days of usage to analyse, up to today (both sources, so their figures are comparable)'
     required: false
     default: '30'
+  locations:
+    description: >-
+      With the `jobs` source, read the cloud region each Linux and Windows job ran in from
+      its log, and use the carbon intensity, PUE and water factors of that region instead
+      of US averages. Costs one more API request per job.
+    required: false
+    default: 'false'
   output_path:
     description: 'Path where the carbon estimate report will be saved'
     required: false
@@ -101,6 +108,7 @@ runs:
         INPUT_REPOSITORY: ${{ github.repository }}
         INPUT_SOURCE: ${{ inputs.source }}
         INPUT_DAYS: ${{ inputs.days }}
+        INPUT_LOCATIONS: ${{ inputs.locations }}
         INPUT_OUTPUT_PATH: ${{ inputs.output_path }}
         INPUT_BADGE_PATH: ${{ inputs.badge_path }}
       run: '"$ASPEN_BIN"'

@@ -3,6 +3,7 @@
 mod config;
 mod estimator;
 mod jobs;
+mod locations;
 mod model;
 mod summary;
 
@@ -57,6 +58,12 @@ struct Cli {
     /// Number of days of usage to analyse, up to today (billing source: ignored when --year, --month or --day is set)
     #[arg(long, env = "INPUT_DAYS", default_value_t = 30, value_parser = clap::value_parser!(u32).range(1..))]
     days: u32,
+
+    /// Read the cloud region each job ran in from its log, and use the carbon intensity, PUE
+    /// and water factors of that region instead of US averages (jobs source, or a file of
+    /// usage items that have a region; one more API request per Linux or Windows job)
+    #[arg(long, env = "INPUT_LOCATIONS", value_parser = clap::builder::FalseyValueParser::new())]
+    locations: bool,
 
     /// Year of the billing usage report (billing source only; replaces --days)
     #[arg(long, env = "INPUT_YEAR", value_parser = clap::value_parser!(u32).range(2000..=9999))]
@@ -153,11 +160,14 @@ fn main() -> Result<()> {
             .as_ref()
             .context("--repository is required with --source jobs")?;
         println!("Fetching workflow jobs for {}/{}", owner, name);
-        let bill = fetch_jobs_usage(token, owner, name, cli.days)?;
+        let bill = fetch_jobs_usage(token, owner, name, cli.days, cli.locations)?;
         badge_period = format!("{}d", cli.days);
         println!("Loaded {} usage items", bill.usage_items.len());
         bill
     } else {
+        if cli.locations {
+            bail!("--locations needs the job logs, so it only works with --source jobs");
+        }
         let token =
             cli.token.as_deref().filter(|s| !s.is_empty()).context(
                 "GitHub token is required when not using --file (set INPUT_GITHUB_TOKEN)",
@@ -203,7 +213,11 @@ fn main() -> Result<()> {
     if !filter_mode {
         println!("Estimating carbon footprint...");
     }
-    estimator::calculate_carbon_impact(&mut bill);
+    if cli.locations {
+        estimator::calculate_carbon_impact_with_locations(&mut bill);
+    } else {
+        estimator::calculate_carbon_impact(&mut bill);
+    }
 
     let json = bill.to_json()?;
 
@@ -412,9 +426,18 @@ fn get_json_with_backoff(
     url: &str,
     base_delay: std::time::Duration,
 ) -> Result<String> {
+    with_retries(base_delay, || Ok(get_once(client, token, url)?.text()?))
+}
+
+/// Runs a request, retrying it while it fails with a `Transient` error, with exponential
+/// backoff from `base_delay`, up to `MAX_ATTEMPTS` attempts.
+fn with_retries<T>(
+    base_delay: std::time::Duration,
+    mut request: impl FnMut() -> Result<T>,
+) -> Result<T> {
     let mut attempt = 1;
     loop {
-        match get_json_once(client, token, url) {
+        match request() {
             Err(e) if attempt < MAX_ATTEMPTS && e.downcast_ref::<Transient>().is_some() => {
                 let delay = base_delay * (1 << (attempt - 1));
                 eprintln!(
@@ -432,7 +455,29 @@ fn get_json_with_backoff(
     }
 }
 
-fn get_json_once(client: &reqwest::blocking::Client, token: &str, url: &str) -> Result<String> {
+/// A GitHub API request that failed with a client error other than a rate limit.
+#[derive(Debug)]
+struct ApiError {
+    status: u16,
+    message: String,
+}
+
+impl std::fmt::Display for ApiError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for ApiError {}
+
+/// Sends one GET request to the GitHub API and returns the response if it succeeded.
+/// Network errors and 5xx responses fail with `Transient`, rate limits with `RateLimited`
+/// and other errors with `ApiError`.
+fn get_once(
+    client: &reqwest::blocking::Client,
+    token: &str,
+    url: &str,
+) -> Result<reqwest::blocking::Response> {
     let response = client
         .get(url)
         .header("Authorization", format!("Bearer {}", token))
@@ -449,7 +494,6 @@ fn get_json_once(client: &reqwest::blocking::Client, token: &str, url: &str) -> 
                 .get("x-ratelimit-remaining")
                 .and_then(|v| v.to_str().ok())
                 == Some("0"));
-    let body = response.text()?;
     if rate_limited {
         return Err(RateLimited.into());
     }
@@ -458,14 +502,18 @@ fn get_json_once(client: &reqwest::blocking::Client, token: &str, url: &str) -> 
             "GitHub API request {} failed: {} - {}",
             url,
             status.as_u16(),
-            body
+            response.text().unwrap_or_default()
         );
         if status.is_server_error() {
             return Err(Transient(message).into());
         }
-        bail!(message);
+        return Err(ApiError {
+            status: status.as_u16(),
+            message,
+        }
+        .into());
     }
-    Ok(body)
+    Ok(response)
 }
 
 /// A completed workflow run, as listed by the runs API.
@@ -529,13 +577,20 @@ fn fetch_run_items(
     Ok(all)
 }
 
-fn fetch_jobs_usage(token: &str, owner: &str, repo: &str, days: u32) -> Result<ActionsBill> {
-    collect_jobs_usage(token, owner, repo, days).map_err(|e| {
+fn fetch_jobs_usage(
+    token: &str,
+    owner: &str,
+    repo: &str,
+    days: u32,
+    locations: bool,
+) -> Result<ActionsBill> {
+    collect_jobs_usage(token, owner, repo, days, locations).map_err(|e| {
         if e.downcast_ref::<RateLimited>().is_some() {
             anyhow::anyhow!(
                 "GitHub API rate limit reached while reading workflow runs, no report generated. \
-                 The `jobs` source needs about one request per run and the built-in token allows \
-                 1,000 requests per hour (15,000 on GitHub Enterprise Cloud). Reduce `days`, use a \
+                 The `jobs` source needs about one request per run, plus one per job with \
+                 `locations`, and the built-in token allows 1,000 requests per hour (15,000 on \
+                 GitHub Enterprise Cloud). Reduce `days`, turn off `locations`, use a \
                  personal access token (5,000 requests per hour) if this token only gets 1,000, \
                  or switch to the `billing` source, which needs far fewer requests."
             )
@@ -689,32 +744,168 @@ fn print_quota(client: &reqwest::blocking::Client, token: &str) {
     }
 }
 
-/// Fails before fetching any job when the remaining API quota cannot cover one request per run.
-/// The `/rate_limit` endpoint does not count against the quota. If it cannot be read, the check
-/// is skipped and the rate limit error handling applies as usual.
-fn check_quota(client: &reqwest::blocking::Client, token: &str, runs: usize) -> Result<()> {
+/// Fails before fetching when the remaining API quota cannot cover `needed` requests, one per
+/// run or per job log as `what` says ("the jobs of 201 workflow runs"). The `/rate_limit`
+/// endpoint does not count against the quota. If it cannot be read, the check is skipped and
+/// the rate limit error handling applies as usual.
+fn check_quota(
+    client: &reqwest::blocking::Client,
+    token: &str,
+    needed: usize,
+    what: &str,
+) -> Result<()> {
     let Some(quota) = fetch_quota(client, token) else {
         return Ok(());
     };
     println!(
-        "GitHub API quota: {} requests remaining (resets at {}), about {} needed to fetch the jobs",
-        quota.remaining, quota.reset, runs
+        "GitHub API quota: {} requests remaining (resets at {}), about {} needed to fetch {}",
+        quota.remaining, quota.reset, needed, what
     );
-    if quota.remaining >= runs {
+    if quota.remaining >= needed {
         return Ok(());
     }
     bail!(
-        "Fetching the jobs of {} workflow runs needs about one API request per run, but only {} remain \
-         until the quota resets at {}. No report generated. Reduce `days` (--days), use a personal \
-         access token (5,000 requests per hour) if this token only gets 1,000, or switch to the `billing` source, \
-         which needs far fewer requests.",
-        runs,
+        "Fetching {} needs about {} API requests, but only {} remain until the quota resets at {}. \
+         No report generated. Reduce `days` (--days), turn off `locations` (--locations) if it is on, \
+         use a personal access token (5,000 requests per hour) if this token only gets 1,000, or \
+         switch to the `billing` source, which needs far fewer requests.",
+        what,
+        needed,
         quota.remaining,
         quota.reset
     )
 }
 
-fn collect_jobs_usage(token: &str, owner: &str, repo: &str, days: u32) -> Result<ActionsBill> {
+/// Runs `task` on each element of `inputs` with a pool of `JOB_WORKERS` threads and returns
+/// the results in the order of the inputs. Stops at the first error and returns it.
+/// `progress` prints how many are done, every twentieth of the way.
+fn run_in_pool<T: Sync, R: Send>(
+    inputs: &[T],
+    task: impl Fn(&T) -> Result<R> + Sync,
+    progress: impl Fn(usize, usize) + Sync,
+) -> Result<Vec<R>> {
+    let total = inputs.len();
+    let workers = JOB_WORKERS.min(total.max(1));
+    let next = AtomicUsize::new(0);
+    let done = AtomicUsize::new(0);
+    let failed = AtomicBool::new(false);
+    let results: Mutex<Vec<Option<R>>> = Mutex::new((0..total).map(|_| None).collect());
+    let first_error: Mutex<Option<anyhow::Error>> = Mutex::new(None);
+    let step = (total / 20).max(1);
+
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| loop {
+                if failed.load(Ordering::Relaxed) {
+                    return;
+                }
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                let Some(input) = inputs.get(i) else { return };
+                match task(input) {
+                    Ok(result) => {
+                        results.lock().unwrap()[i] = Some(result);
+                        let n = done.fetch_add(1, Ordering::Relaxed) + 1;
+                        if n.is_multiple_of(step) || n == total {
+                            progress(n, total);
+                        }
+                    }
+                    Err(e) => {
+                        failed.store(true, Ordering::Relaxed);
+                        first_error.lock().unwrap().get_or_insert(e);
+                        return;
+                    }
+                }
+            });
+        }
+    });
+
+    if let Some(e) = first_error.into_inner().unwrap() {
+        return Err(e);
+    }
+    Ok(results
+        .into_inner()
+        .unwrap()
+        .into_iter()
+        .flatten()
+        .collect())
+}
+
+/// Reads where a job ran from the start of its log. Returns `None` when the log is gone
+/// (GitHub deletes logs after the retention period, 90 days by default) or does not say.
+fn fetch_job_location(
+    client: &reqwest::blocking::Client,
+    token: &str,
+    base: &str,
+    job_id: u64,
+) -> Result<Option<locations::Location>> {
+    // redirects to a short-lived blob storage URL; reqwest drops the token when following it
+    let url = format!("{}/jobs/{}/logs", base, job_id);
+    match with_retries(std::time::Duration::from_secs(1), || {
+        get_once(client, token, &url)
+    }) {
+        Ok(response) => Ok(jobs::location_from_log(std::io::BufReader::new(response))),
+        Err(e)
+            if e.downcast_ref::<ApiError>()
+                .is_some_and(|a| a.status == 404 || a.status == 410) =>
+        {
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// Sets the cloud and region of each item from the log of its job. Only the logs of the
+/// runners that report a location are fetched (see `jobs::sku_has_location`).
+fn fetch_locations(
+    client: &reqwest::blocking::Client,
+    token: &str,
+    base: &str,
+    bill: &mut ActionsBill,
+) -> Result<()> {
+    let targets: Vec<(usize, u64)> = bill
+        .usage_items
+        .iter()
+        .enumerate()
+        .filter(|(_, item)| jobs::sku_has_location(&item.sku))
+        .filter_map(|(i, item)| item.job_id.map(|id| (i, id)))
+        .collect();
+    let what = format!("the logs of {} jobs", targets.len());
+    check_quota(client, token, targets.len(), &what)?;
+    eprintln!(
+        "Reading the location of {} jobs from their logs",
+        targets.len()
+    );
+
+    let found = run_in_pool(
+        &targets,
+        |(_, id)| fetch_job_location(client, token, base, *id),
+        |n, total| eprintln!("Read the logs of {}/{} jobs", n, total),
+    )?;
+
+    let mut located = 0;
+    for ((i, _), location) in targets.iter().zip(found) {
+        if let Some(location) = location {
+            let item = &mut bill.usage_items[*i];
+            item.cloud = Some(location.cloud);
+            item.region = Some(location.region);
+            located += 1;
+        }
+    }
+    println!(
+        "Found the location of {} of {} jobs, the others use the default factors",
+        located,
+        bill.usage_items.len()
+    );
+    Ok(())
+}
+
+fn collect_jobs_usage(
+    token: &str,
+    owner: &str,
+    repo: &str,
+    days: u32,
+    locations: bool,
+) -> Result<ActionsBill> {
     let client = reqwest::blocking::Client::new();
     let max_runs = match fetch_quota(&client, token) {
         Some(quota) => {
@@ -732,51 +923,27 @@ fn collect_jobs_usage(token: &str, owner: &str, repo: &str, days: u32) -> Result
     list_runs(&client, token, &base, start, end, max_runs, &mut runs)?;
     let mut seen = std::collections::HashSet::new();
     runs.retain(|r| seen.insert(r.id));
-    check_quota(&client, token, runs.len())?;
+    let what = format!("the jobs of {} workflow runs", runs.len());
+    check_quota(&client, token, runs.len(), &what)?;
 
     // Then fetch the jobs of each run with a pool of worker threads.
     let total = runs.len();
-    let workers = JOB_WORKERS.min(total.max(1));
-    eprintln!("Fetching jobs for {} runs with {} workers", total, workers);
-    let next = AtomicUsize::new(0);
-    let done = AtomicUsize::new(0);
-    let failed = AtomicBool::new(false);
-    let results: Mutex<Vec<Option<Vec<model::UsageItem>>>> = Mutex::new(vec![None; total]);
-    let first_error: Mutex<Option<anyhow::Error>> = Mutex::new(None);
-    let step = (total / 20).max(1);
-
-    std::thread::scope(|scope| {
-        for _ in 0..workers {
-            scope.spawn(|| loop {
-                if failed.load(Ordering::Relaxed) {
-                    return;
-                }
-                let i = next.fetch_add(1, Ordering::Relaxed);
-                let Some(run) = runs.get(i) else { return };
-                match fetch_run_items(&client, token, &base, run, owner, repo) {
-                    Ok(items) => {
-                        results.lock().unwrap()[i] = Some(items);
-                        let n = done.fetch_add(1, Ordering::Relaxed) + 1;
-                        if n.is_multiple_of(step) || n == total {
-                            eprintln!("Fetched jobs for {}/{} runs", n, total);
-                        }
-                    }
-                    Err(e) => {
-                        failed.store(true, Ordering::Relaxed);
-                        first_error.lock().unwrap().get_or_insert(e);
-                        return;
-                    }
-                }
-            });
-        }
-    });
-
-    if let Some(e) = first_error.into_inner().unwrap() {
-        return Err(e);
-    }
+    eprintln!(
+        "Fetching jobs for {} runs with {} workers",
+        total,
+        JOB_WORKERS.min(total.max(1))
+    );
+    let results = run_in_pool(
+        &runs,
+        |run| fetch_run_items(&client, token, &base, run, owner, repo),
+        |n, total| eprintln!("Fetched jobs for {}/{} runs", n, total),
+    )?;
     let mut bill = ActionsBill::default();
-    for items in results.into_inner().unwrap().into_iter().flatten() {
+    for items in results {
         bill.usage_items.extend(items);
+    }
+    if locations {
+        fetch_locations(&client, token, &base, &mut bill)?;
     }
     Ok(bill)
 }
