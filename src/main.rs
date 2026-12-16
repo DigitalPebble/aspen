@@ -474,6 +474,21 @@ struct Run {
     id: u64,
     name: Option<String>,
     path: Option<String>,
+    conclusion: Option<String>,
+}
+
+/// Conclusions of runs whose jobs never ran: `skipped` runs only hold zero-length skipped jobs
+/// and `action_required` runs are waiting for approval and have no jobs. Fetching their jobs
+/// would cost one API request each for no usage, so they are dropped when listed.
+const IDLE_CONCLUSIONS: [&str; 2] = ["skipped", "action_required"];
+
+impl Run {
+    fn ran(&self) -> bool {
+        !self
+            .conclusion
+            .as_deref()
+            .is_some_and(|c| IDLE_CONCLUSIONS.contains(&c))
+    }
 }
 
 /// Fetches the jobs of one workflow run and converts them to usage items.
@@ -530,9 +545,10 @@ fn fetch_jobs_usage(token: &str, owner: &str, repo: &str, days: u32) -> Result<A
     })
 }
 
-/// Lists the completed runs created between `start` and `end` (both inclusive, to the second).
-/// GitHub caps a filtered query at 1000 results, so a window holding more is halved and
-/// each half is listed on its own. Fails as soon as there are more than `max_runs` runs.
+/// Lists the completed runs created between `start` and `end` (both inclusive, to the second),
+/// leaving out the runs whose jobs never ran (see `IDLE_CONCLUSIONS`). GitHub caps a filtered
+/// query at 1000 results, so a window holding more is halved and each half is listed on its own.
+/// Fails as soon as more than `max_runs` runs are kept.
 fn list_runs(
     client: &reqwest::blocking::Client,
     token: &str,
@@ -556,6 +572,7 @@ fn list_runs(
     let splittable = end > start;
 
     let mut window: Vec<Run> = Vec::new();
+    let mut listed_count = 0;
     let mut capped = false;
     for page in 1..=(RUNS_QUERY_CAP / RUN_PAGE_SIZE) as u32 {
         let url = format!(
@@ -567,42 +584,33 @@ fn list_runs(
             page
         );
         let listed: Runs = serde_json::from_str(&get_json(client, token, &url)?)?;
-        if page == 1 && runs.len() + listed.total_count > max_runs {
-            return Err(too_many_runs(format!(
-                "At least {} workflow runs between {} and {}, more than the {} whose jobs \
-                 the API quota allows fetching",
-                runs.len() + listed.total_count,
-                start.format(FORMAT),
-                end.format(FORMAT),
-                max_runs
-            )));
-        }
         if page == 1 && listed.total_count > RUNS_QUERY_CAP {
             capped = true;
             break;
         }
         let count = listed.workflow_runs.len();
-        window.extend(listed.workflow_runs);
+        listed_count += count;
+        window.extend(listed.workflow_runs.into_iter().filter(Run::ran));
         eprintln!(
-            "Listed {} workflow runs (page {})",
-            runs.len() + window.len(),
-            page
+            "Listed {} workflow runs (page {}), {} with jobs to fetch so far",
+            listed_count,
+            page,
+            runs.len() + window.len()
         );
+        if runs.len() + window.len() > max_runs {
+            return Err(too_many_runs(format!(
+                "More than {} workflow runs with jobs to fetch, more than the API quota allows",
+                max_runs
+            )));
+        }
         if count < RUN_PAGE_SIZE {
             break;
         }
     }
-    capped |= window.len() >= RUNS_QUERY_CAP;
+    capped |= listed_count >= RUNS_QUERY_CAP;
 
     if !capped {
         runs.extend(window);
-        if runs.len() > max_runs {
-            return Err(too_many_runs(format!(
-                "More than {} workflow runs in the period, more than the API quota allows fetching \
-                 the jobs of",
-                max_runs
-            )));
-        }
         return Ok(());
     }
     if !splittable {
@@ -836,5 +844,17 @@ mod tests {
         let err = get(&url).unwrap_err();
         assert!(err.to_string().contains("404"), "{}", err);
         assert!(err.downcast_ref::<Transient>().is_none());
+    }
+
+    #[test]
+    fn runs_whose_jobs_never_ran_are_dropped() {
+        let listed: Vec<Run> = serde_json::from_str(
+            r#"[{"id":1,"conclusion":"success"},{"id":2,"conclusion":"skipped"},
+                {"id":3,"conclusion":"action_required"},{"id":4,"conclusion":"cancelled"},
+                {"id":5,"conclusion":null},{"id":6}]"#,
+        )
+        .unwrap();
+        let kept: Vec<u64> = listed.into_iter().filter(Run::ran).map(|r| r.id).collect();
+        assert_eq!(kept, vec![1, 4, 5, 6]);
     }
 }

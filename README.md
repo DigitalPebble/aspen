@@ -37,7 +37,7 @@ Data centres use a growing share of the world's electricity, and a large part of
 | Period | last `days` days (a rolling window ending now) | last `days` days, or any year, month or day via `--year`, `--month`, `--day` (CLI only) |
 | Coverage | the repository the token belongs to | the whole organisation |
 | Token | built-in `GITHUB_TOKEN` | organisation `Administration` (read) |
-| API requests | one per workflow run, plus one per 100 runs listed | one per calendar month in the period |
+| API requests | one per workflow run that ran jobs, plus one per 100 runs listed | one per calendar month in the period |
 | Speed | tens of seconds for a few hundred runs, limited by the token's hourly API quota: roughly 950 runs with the built-in token, 14,800 on GitHub Enterprise Cloud | one or two HTTP calls |
 | Badge | ![CI CO2eq](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/DigitalPebble/aspen/badges/badge.json) | ![CI CO2eq billing](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/DigitalPebble/aspen/badges/badge-billing.json) |
 
@@ -63,7 +63,7 @@ steps:
 
 The action analyses the jobs of this repository's workflow runs with the built-in `GITHUB_TOKEN`. The token can only see this repository, and the data it reads is already visible to anyone who can see its Actions runs, so the risk is low.
 
-The `jobs` source needs one API request per workflow run in the period, plus one per 100 runs listed. GitHub limits the built-in token to 1,000 requests per hour per repository, or 15,000 when the repository belongs to a GitHub Enterprise Cloud account, and all the workflows of the repository share that quota. With the built-in token, a report can therefore cover roughly 950 runs, or 14,800 on Enterprise Cloud. Aspen prints the remaining quota and the hourly limit when it starts, so the log shows which one applies.
+The `jobs` source needs one API request per workflow run in the period, plus one per 100 runs listed. Runs whose conclusion is `skipped` or `action_required` (waiting for approval) never ran any job, so Aspen leaves them out and does not fetch their jobs. GitHub limits the built-in token to 1,000 requests per hour per repository, or 15,000 when the repository belongs to a GitHub Enterprise Cloud account, and all the workflows of the repository share that quota. With the built-in token, a report can therefore cover roughly 950 runs, or 14,800 on Enterprise Cloud. Aspen prints the remaining quota and the hourly limit when it starts, so the log shows which one applies.
 
 Aspen never reports partial data. It prints an error and exits with a non-zero code, without writing the report or the summary, when:
 
