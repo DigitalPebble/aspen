@@ -28,12 +28,6 @@ aspen --user your-name
 
 The token is a fine-grained personal access token with Account permissions → `Plan` → Read-only. Create it on your personal account with only this permission. It can read the billing data of every repository your account owns, private ones included.
 
-The items of a personal report have no `organizationName`, and Aspen leaves the field out of its output too. A saved report works with `--file` and on stdin. The token of the GH CLI usually lacks the `Plan` permission, so pass yours to it:
-
-```bash
-GH_TOKEN=$INPUT_GITHUB_TOKEN gh api /users/$USER_NAME/settings/billing/usage | aspen > carbon-estimate.json
-```
-
 ## Saved billing files
 
 To work from a saved billing file, using the [GH CLI](https://cli.github.com/):
