@@ -37,6 +37,8 @@ gh api /organizations/$ORG/settings/billing/usage > gh_bill.json
 aspen --file gh_bill.json --summary summary.md
 ```
 
+For a personal account, use `/users/$USER_NAME/settings/billing/usage` and pass your token to the GH CLI with `GH_TOKEN=$INPUT_GITHUB_TOKEN`, as its own token usually lacks the `Plan` permission.
+
 With no arguments, Aspen reads a billing JSON from stdin and writes the result to stdout. Errors go to stderr.
 
 ```bash
