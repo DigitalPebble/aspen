@@ -108,13 +108,14 @@ on:
     - cron: '0 6 * * 1'
   workflow_dispatch:
 
-permissions:
-  actions: read
-  contents: write # to publish the badge on the `badges` branch
+permissions: {}
 
 jobs:
   estimate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
+    permissions:
+      actions: read
+      contents: write # to publish the badge on the `badges` branch
     steps:
       - uses: DigitalPebble/aspen@v1
         id: aspen
@@ -125,6 +126,9 @@ jobs:
           name: carbon-estimate
           path: ${{ steps.aspen.outputs.report-path }}
 </code></pre>{% endraw %}
+  <p>The workflow grants no permissions by default and gives the job only the two it needs. Aspen does little computing, so the single CPU <code>ubuntu-slim</code> runner is enough.</p>
+  <p>To pin the actions, replace each tag with the full commit SHA of the release and keep the tag as a comment, for example <code>DigitalPebble/aspen@&lt;sha&gt; # v1.5.0</code>. Dependabot and Renovate read that comment when they propose updates.</p>
+  <p>On a busy repository, lower <code>days</code> until the runs of the period fit in the API quota described above.</p>
   <p>To use the <code>billing</code> source instead, pass an organisation token stored as a secret. Read this first: that token can read the billing data of every repository in the organisation, including private ones. Store it as a secret, never print it, and avoid running it on workflows that untrusted pull requests can trigger.</p>
 {% raw %}<pre><code class="language-yaml">      - uses: DigitalPebble/aspen@v1
         with:
