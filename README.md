@@ -251,7 +251,7 @@ curl -LO https://github.com/DigitalPebble/aspen/releases/latest/download/aspen-v
 tar xzf aspen-v1.5.0-x86_64-unknown-linux-gnu.tar.gz
 ```
 
-Put the `aspen` binary somewhere on your `PATH`. To build from source instead, see [CLI.md](CLI.md#build-from-source).
+Put the `aspen` binary somewhere on your `PATH`.
 
 ### Usage
 

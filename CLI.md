@@ -1,16 +1,6 @@
 # Aspen command line
 
-The CLI is for administrators who want data for the **entire organisation**, and for users who want data for their **personal account**. Without `--repository` nothing is filtered, so keep the output private. The [README](README.md#3-cli-outside-github-actions) covers installing it and the common commands. This page has the rest.
-
-## Build from source
-
-Install a [Rust toolchain](https://rustup.rs/) and run:
-
-```bash
-git clone https://github.com/DigitalPebble/aspen.git
-cd aspen
-cargo install --path .
-```
+The CLI is for administrators who want data for the **entire organisation**, and for users who want data for their **personal account**. Without `--repository` nothing is filtered, so keep the output private. Download the binary for your platform from the [latest release](https://github.com/DigitalPebble/aspen/releases/latest). The [README](README.md#3-cli-outside-github-actions) covers the common commands. This page has the rest.
 
 ## Setting the token
 
