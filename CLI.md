@@ -56,6 +56,7 @@ Options:
   -f, --file <FILE>                    Path to a local billing JSON file (instead of fetching from GitHub API)
   --source <SOURCE>                    Where to get the usage data from: `billing` (default) or `jobs` [env: INPUT_SOURCE=]
       --days <DAYS>                    Days of usage to analyse, up to today (billing source: ignored when --year, --month or --day is set) [env: INPUT_DAYS=] [default: 30]
+      --locations                      Use the carbon intensity, PUE and water factors of the region each job ran in, read from its log (jobs source, or a file whose items have a region) [env: INPUT_LOCATIONS=]
       --year <YEAR>                    Year of the billing report (billing source only; replaces --days) [env: INPUT_YEAR=]
       --month <MONTH>                  Month (1-12) of the billing report (billing source only) [env: INPUT_MONTH=]
       --day <DAY>                      Day (1-31) of the billing report (billing source only) [env: INPUT_DAY=]

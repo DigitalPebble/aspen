@@ -45,7 +45,7 @@ layout_class: home
       <tr><th>Precision</th><td>Lower. Durations are rounded up to whole minutes and the runner type is guessed from labels such as <code>ubuntu-latest</code></td><td>Higher. Minutes as billed, runner type from the billing SKU (the product code of each runner type)</td></tr>
       <tr><th>Breakdown</th><td>Per workflow file, per runner type</td><td>Per runner type only, the billing API does not expose workflows</td></tr>
       <tr><th>Speed and limits</th><td>One API request per workflow run, except skipped runs and runs waiting for approval. A few hundred runs take tens of seconds. With the built-in token, fails above about 950 runs in the period, or 14,800 on GitHub Enterprise Cloud (see below)</td><td>One request per calendar month in the period, so a few seconds</td></tr>
-      <tr><th>Badge</th><td>Silver, file <code>badge.json</code></td><td>Gold, file <code>badge-billing.json</code></td></tr>
+      <tr><th>Badge</th><td>Bronze, or silver with <code>locations</code>, file <code>badge.json</code></td><td>Gold, file <code>badge-billing.json</code></td></tr>
       <tr><th>Use when</th><td>You want to try Aspen on one repository, or see which workflow emits most</td><td>You want storage, billed precision or an organisation total</td></tr>
     </tbody>
   </table>
@@ -147,7 +147,7 @@ jobs:
   <table class="compare">
     <thead><tr><th>Source</th><th>Colour</th><th>File</th><th>Badge</th></tr></thead>
     <tbody>
-      <tr><td><code>jobs</code></td><td>Silver</td><td><code>badge.json</code> (the default)</td><td><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/DigitalPebble/aspen/badges/badge.json" alt="CI CO2eq badge, jobs source"></td></tr>
+      <tr><td><code>jobs</code></td><td>Bronze, or silver with <code>locations</code></td><td><code>badge.json</code> (the default)</td><td><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/DigitalPebble/aspen/badges/badge.json" alt="CI CO2eq badge, jobs source"></td></tr>
       <tr><td><code>billing</code></td><td>Gold</td><td><code>badge-billing.json</code>, set with <code>badge_path</code> so it does not overwrite the other</td><td><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/DigitalPebble/aspen/badges/badge-billing.json" alt="CI CO2eq badge, billing source"></td></tr>
     </tbody>
   </table>

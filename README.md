@@ -45,6 +45,7 @@ The estimate for the last 30 days appears in the job summary. The sections below
 | Runner type | inferred from the job labels | from the billing SKU |
 | Self-hosted and larger runners | reported, but no estimate | as billed |
 | Storage | not included | included |
+| Location | region of each Linux and Windows job with `locations`, US average otherwise | US average |
 | Per-workflow breakdown | yes, grouped by workflow file | no, the billing API does not expose workflows |
 | Period | last `days` days | last `days` days, or a calendar period with the CLI |
 | Coverage | the repository the token belongs to | the whole organisation |
@@ -69,11 +70,14 @@ The action analyses the jobs of this repository's workflow runs with the built-i
 
 It needs one API request per workflow run, and GitHub limits how many requests the token can make per hour. A report can cover about 950 runs, or 14,800 on GitHub Enterprise Cloud. If the period holds more, Aspen stops with an error instead of reporting partial data. Lower `days`, pass a personal access token as `github_token`, or switch to the `billing` source.
 
+With `locations: true`, Aspen also reads the log of each Linux and Windows job to find the cloud region it ran in, and uses the carbon intensity, PUE and water factors of that region. This needs one more API request per job: a run with three Linux jobs costs four requests instead of one, so a report covers fewer runs. Logs are deleted after the repository's retention period (90 days by default), and macOS logs do not name a region, so those jobs keep the US averages. See [METHODOLOGY.md](METHODOLOGY.md#location-of-a-job).
+
 | Input | Default | Description |
 |-------|---------|-------------|
 | `source` | `jobs` | `jobs` or `billing` |
 | `github_token` | `${{ github.token }}` | With `jobs`, `actions: read` is enough. With `billing`, an organisation token (see step 2) |
 | `days` | `30` | Days of usage to analyse, up to today. The same period for both sources, so their figures are comparable |
+| `locations` | `false` | With `jobs`, use the factors of the region each job ran in (one more API request per job) |
 | `output_path` | `carbon-estimate.json` | Where the report is saved |
 | `badge_path` | `badge.json` | Where the badge JSON is written (empty to skip) |
 | `publish_badge` | `false` | Commit the badge file to `badge_branch` of this repository (needs `contents: write`) |
@@ -111,9 +115,10 @@ The action writes a [shields.io endpoint](https://shields.io/badges/endpoint-bad
 {
   "aspen_version": "1.5.0",
   "co2eq_g": 25.295,
-  "color": "c0c0c0",
+  "color": "cd7f32",
   "energy_wh": 65.685,
   "label": "CI CO2eq (30d)",
+  "locations": false,
   "message": "25.3 gCO2e",
   "minutes": 303,
   "period": "30d",
@@ -126,7 +131,7 @@ The action writes a [shields.io endpoint](https://shields.io/badges/endpoint-bad
 
 shields.io reads the first four keys and ignores the others. These hold the totals behind the badge and the version of Aspen that produced them.
 
-The colour shows how the data was obtained: **silver** for the `jobs` source (inferred) and **gold** for the `billing` source (as billed).
+The colour shows how the data was obtained: **bronze** for the `jobs` source (inferred, US averages), **silver** for the `jobs` source with `locations` (inferred, region of each job) and **gold** for the `billing` source (as billed). The `locations` key says whether the region of each job was used.
 
 To display it, let the action publish the file to a branch of your repository. Set `publish_badge: true` and give the job `contents: write`:
 

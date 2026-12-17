@@ -123,3 +123,56 @@ fn filter_mode_accepts_a_personal_account_export() {
     assert!(stdout.contains(r#""repositoryName": "aspen""#));
     assert!(!stdout.contains("organizationName"));
 }
+
+#[test]
+fn locations_need_the_jobs_source() {
+    let output = Command::new(env!("CARGO_BIN_EXE_aspen"))
+        .args(["--source", "billing", "--organization", "o", "--locations"])
+        .env("INPUT_GITHUB_TOKEN", "token")
+        .env_remove("INPUT_REPOSITORY")
+        .env_remove("INPUT_LOCATIONS")
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--source jobs"));
+}
+
+#[test]
+fn locations_apply_to_a_file_with_regions() {
+    let dir = std::env::temp_dir().join(format!("aspen-cli-loc-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let input = dir.join("bill.json");
+    std::fs::write(
+        &input,
+        r#"{"usageItems":[{"date":"2025-06-01T10:00:00Z","product":"actions","sku":"Actions Linux",
+        "quantity":60.0,"unitType":"Minutes","pricePerUnit":0.0,"grossAmount":0.0,
+        "discountAmount":0.0,"netAmount":0.0,"repositoryName":"r",
+        "cloud":"azure","region":"northcentralus"}]}"#,
+    )
+    .unwrap();
+    let co2 = |locations: bool| {
+        let out = dir.join(format!("out-{locations}.json"));
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_aspen"));
+        cmd.args([
+            "--file",
+            input.to_str().unwrap(),
+            "-O",
+            out.to_str().unwrap(),
+        ])
+        .env_remove("INPUT_REPOSITORY")
+        .env_remove("INPUT_LOCATIONS")
+        .env_remove("GITHUB_STEP_SUMMARY")
+        .env_remove("GITHUB_OUTPUT");
+        if locations {
+            cmd.arg("--locations");
+        }
+        assert!(cmd.status().unwrap().success());
+        let report: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
+        assert_eq!(report["usageItems"][0]["region"], "northcentralus");
+        report["usageItems"][0]["co2eq_g"].as_f64().unwrap()
+    };
+    assert_eq!(co2(false), 5.131);
+    assert_eq!(co2(true), 3.304);
+    std::fs::remove_dir_all(&dir).ok();
+}
