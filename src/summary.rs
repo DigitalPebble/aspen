@@ -202,8 +202,12 @@ fn breakdown_table<K: AsRef<str> + Ord>(
     out
 }
 
-/// Colour of the badge when the data comes from the jobs API (no key needed): less accurate.
-pub const BADGE_COLOR_JOBS: &str = "c0c0c0"; // silver
+/// Colour of the badge when the data comes from the jobs API (no key needed) and every
+/// job is treated as running in the US: least accurate.
+pub const BADGE_COLOR_JOBS: &str = "cd7f32"; // bronze
+/// Colour of the badge when the data comes from the jobs API with `--locations`, which
+/// uses the region each job ran in.
+pub const BADGE_COLOR_JOBS_LOCATIONS: &str = "c0c0c0"; // silver
 /// Colour of the badge when the data comes from the billing API (key needed): more accurate.
 pub const BADGE_COLOR_BILLING: &str = "ffd700"; // gold
 
@@ -213,17 +217,20 @@ pub const SOURCE_BILLING: &str = "billing";
 
 /// Badge in the [shields.io endpoint](https://shields.io/badges/endpoint-badge) format.
 /// `period` (e.g. "30d") is added to the label when not empty. `source` is
-/// [`SOURCE_JOBS`] or [`SOURCE_BILLING`].
+/// [`SOURCE_JOBS`] or [`SOURCE_BILLING`]. `locations` is true when the factors of the
+/// region of each job were used, which turns a `jobs` badge from bronze to silver.
 ///
 /// shields.io ignores keys it does not know, so the badge also carries the raw totals
 /// and the Aspen version that produced them. Users can build their own badges from
 /// these (water, energy) with the shields.io dynamic JSON badge, and the history of the
 /// file shows how the footprint of a project changes over time.
-pub fn badge_json(bill: &ActionsBill, period: &str, source: &str) -> String {
+pub fn badge_json(bill: &ActionsBill, period: &str, source: &str, locations: bool) -> String {
     let t = totals(bill);
     let grams = t.co2eq_g;
     let color = if source == SOURCE_BILLING {
         BADGE_COLOR_BILLING
+    } else if locations {
+        BADGE_COLOR_JOBS_LOCATIONS
     } else {
         BADGE_COLOR_JOBS
     };
@@ -245,6 +252,7 @@ pub fn badge_json(bill: &ActionsBill, period: &str, source: &str) -> String {
         "color": color,
         "aspen_version": env!("CARGO_PKG_VERSION"),
         "source": source,
+        "locations": locations,
         "period": period,
         "co2eq_g": round(t.co2eq_g),
         "energy_wh": round(t.energy_wh),

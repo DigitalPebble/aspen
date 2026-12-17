@@ -275,7 +275,7 @@ co2eq  = 2.262 / 1000 × 384            = 0.869 g
 
 Every usage item that could be estimated gets four fields: `energy_usage_wh` and `co2eq_g`, rounded to three decimals, and `water_cooling_l` and `water_electricity_production_l`, rounded to six. The markdown summary adds them up per repository, per workflow (`jobs` source only) and per SKU, with the two water sources in separate columns. The action outputs `total_water_cooling_l` and `total_water_electricity_l` alongside the energy and emissions totals.
 
-The badge shows the total over the period, in g or kg CO2eq. Its colour shows where the data came from: silver (`c0c0c0`) for the `jobs` source, where minutes and runner types are inferred, and gold for the `billing` source, where they are as billed.
+The badge shows the total over the period, in g or kg CO2eq. Its colour shows where the data came from: bronze (`cd7f32`) for the `jobs` source, where minutes and runner types are inferred and every job is treated as running in the US, silver (`c0c0c0`) for the `jobs` source with `locations`, which uses the region of each job, and gold (`ffd700`) for the `billing` source, where minutes and runner types are as billed.
 
 ## Limitations
 

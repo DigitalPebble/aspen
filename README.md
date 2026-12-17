@@ -115,9 +115,10 @@ The action writes a [shields.io endpoint](https://shields.io/badges/endpoint-bad
 {
   "aspen_version": "1.5.0",
   "co2eq_g": 25.295,
-  "color": "c0c0c0",
+  "color": "cd7f32",
   "energy_wh": 65.685,
   "label": "CI CO2eq (30d)",
+  "locations": false,
   "message": "25.3 gCO2e",
   "minutes": 303,
   "period": "30d",
@@ -130,7 +131,7 @@ The action writes a [shields.io endpoint](https://shields.io/badges/endpoint-bad
 
 shields.io reads the first four keys and ignores the others. These hold the totals behind the badge and the version of Aspen that produced them.
 
-The colour shows how the data was obtained: **silver** for the `jobs` source (inferred) and **gold** for the `billing` source (as billed).
+The colour shows how the data was obtained: **bronze** for the `jobs` source (inferred, US averages), **silver** for the `jobs` source with `locations` (inferred, region of each job) and **gold** for the `billing` source (as billed). The `locations` key says whether the region of each job was used.
 
 To display it, let the action publish the file to a branch of your repository. Set `publish_badge: true` and give the job `contents: write`:
 

@@ -37,7 +37,7 @@ inputs:
   badge_path:
     description: >-
       Path where a shields.io endpoint badge (JSON) with the total emissions will be written.
-      Silver with the `jobs` source, gold with the more accurate `billing` source. Empty to skip.
+      Bronze with the `jobs` source, silver with `jobs` and `locations`, gold with the more accurate `billing` source. Empty to skip.
     required: false
     default: 'badge.json'
   publish_badge:

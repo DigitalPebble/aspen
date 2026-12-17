@@ -130,8 +130,9 @@ fn main() -> Result<()> {
         .transpose()?;
 
     // The data is billing data when it comes from the billing API (which needs a key
-    // with organization access) or from a file. The badge is gold for billing data and
-    // silver for the jobs source, which is less accurate.
+    // with organization access) or from a file. The badge is gold for billing data. For
+    // the jobs source, which is less accurate, it is silver with --locations and bronze
+    // without.
     let mut badge_source = summary::SOURCE_JOBS;
     let mut badge_period = String::new();
 
@@ -242,7 +243,7 @@ fn main() -> Result<()> {
             }
             fs::write(
                 path,
-                summary::badge_json(&bill, &badge_period, badge_source),
+                summary::badge_json(&bill, &badge_period, badge_source, cli.locations),
             )?;
             println!("Badge saved to: {}", path);
         }
