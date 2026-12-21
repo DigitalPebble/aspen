@@ -37,6 +37,18 @@ pub struct UsageItem {
     )]
     pub workflow_path: Option<String>,
 
+    /// Id of the job the usage comes from (jobs source only), used to read its log.
+    #[serde(skip)]
+    pub job_id: Option<u64>,
+
+    /// Cloud provider the job ran on, from its log (jobs source with --locations only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cloud: Option<String>,
+
+    /// Region the job ran in, from its log (jobs source with --locations only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
+
     #[serde(rename = "energy_usage_wh", skip_serializing_if = "Option::is_none")]
     pub energy_usage_wh: Option<f64>,
 

@@ -123,9 +123,11 @@ process() (
         and (.source | . == "jobs" or . == "billing")
         and (.aspen_version | str("^[0-9A-Za-z.+-]{1,32}$"))
         and (.co2eq_g | num) and (.energy_wh | num) and (.minutes | num)
-        and (.water_cooling_l | num) and (.water_electricity_l | num))
+        and (.water_cooling_l | num) and (.water_electricity_l | num)
+        and ((has("locations") | not) or (.locations | type == "boolean")))
     then {schemaVersion, label, message, color, aspen_version, source, period,
           co2eq_g, energy_wh, minutes, water_cooling_l, water_electricity_l}
+         + (if has("locations") then {locations} else {} end)
     else error("invalid badge") end' "$raw" >"$clean" 2>/dev/null || die "the badge is not valid"
 
   mkdir -p "$dest"
