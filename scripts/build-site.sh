@@ -12,7 +12,7 @@ repo="https://github.com/DigitalPebble/aspen"
 raw="https://raw.githubusercontent.com/DigitalPebble/aspen/main"
 
 mkdir -p "$docs/assets"
-cp "$root/resources/brand/seasons/aspen-icon-autumn.svg" "$docs/assets/aspen-icon.svg"
+cp "$root/resources/brand/seasons/aspen-icon-winter.svg" "$docs/assets/aspen-icon.svg"
 # the simulator reads the model values from the same file as the estimator
 cp "$root/resources/config.json" "$docs/assets/config.json"
 
