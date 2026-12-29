@@ -4,6 +4,7 @@ Public repositories that run Aspen and publish their CI footprint. Each link poi
 
 Using Aspen on a public repository? Add it with a pull request, see [Add your project](README.md#add-your-project-to-the-adopters-list).
 - [Apache OpenNLP](https://github.com/apache/opennlp/blob/badges/badge.json)
+- [Apache OpenNLP-sandbox](https://github.com/apache/opennlp-sandbox/blob/badges/badge.json)
 - [Apache Storm](https://github.com/apache/storm/blob/badges/badge.json)
 - [Apache StormCrawler](https://github.com/apache/stormcrawler/blob/badges/badge.json)
 - [Apache Superset](https://github.com/apache/superset/blob/badges/badge.json)
